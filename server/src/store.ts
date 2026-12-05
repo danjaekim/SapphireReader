@@ -1332,18 +1332,26 @@ export class Store {
     const rows = this.db
       .prepare(includeAdult ? "SELECT * FROM library" : "SELECT * FROM library WHERE adult = 0")
       .all() as Record<string, unknown>[];
+    const maxRead = new Map<string, number>();
+    for (const r of this.db.prepare("SELECT title_key, MAX(chapter_number) AS n FROM read_numbers GROUP BY title_key").all() as { title_key: string; n: number }[]) maxRead.set(r.title_key, r.n);
     const items = rows.map<LibraryItem>((row) => {
       const mangaId = row.manga_id as number;
       const numbers = JSON.parse(row.chapter_numbers as string) as number[];
       const progress = this.getProgress(mangaId);
       const numbered = numbers.filter((n) => n >= 0);
       // A chapter counts as read once you've moved past it: everything below the one you're on,
-      // plus the one you're on if you finished it.
-      const lastDone = progress
-        ? this.readChapterIds(mangaId).includes(progress.chapterId)
-          ? progress.chapterNumber
-          : progress.chapterNumber - 1e-6
-        : -Infinity;
+      // plus the one you're on if you finished it, and anything up to the furthest chapter you've finished
+      // (on any source of the series), even if your saved place has been left behind it.
+      const key = normalizeTitle(row.title as string);
+      const furthest = key ? (maxRead.get(key) ?? -Infinity) : -Infinity;
+      const lastDone = Math.max(
+        furthest,
+        progress
+          ? this.readChapterIds(mangaId).includes(progress.chapterId)
+            ? progress.chapterNumber
+            : progress.chapterNumber - 1e-6
+          : -Infinity,
+      );
       return {
         mangaId,
         sourceId: row.source_id as string,

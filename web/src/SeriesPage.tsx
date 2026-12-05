@@ -623,7 +623,8 @@ export function SeriesPage({ mangaId }: { mangaId: number }) {
   const resume = data?.progress ? data.chapters.find((c) => c.id === data.progress!.chapterId) : undefined;
   // Finished the chapter you were on: point at the next one, or say you're caught up.
   const resumeDone = !!resume && readIds.has(resume.id);
-  const next = resume && resumeDone ? data!.chapters[data!.chapters.indexOf(resume) + 1] : undefined;
+  // (The next one you haven't read: chapters after your place may already be read, say on another source.)
+  const next = resume && resumeDone ? data!.chapters.slice(data!.chapters.indexOf(resume) + 1).find((c) => !readIds.has(c.id)) : undefined;
   const caughtUp = resumeDone && !next;
 
   const hasBakaData = !!data;

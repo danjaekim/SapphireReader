@@ -128,4 +128,20 @@ describe("marking chapters by hand", () => {
     // The ♥ on another listing still adds to the series.
     expect(liked[0].weight).toBe(4);
   });
+
+  it("counts chapters up to the furthest one you've finished as read, even when your saved place is behind it", () => {
+    const store = new Store(":memory:");
+    store.addToLibrary({ mangaId: 1, sourceId: "s", sourceName: "A", title: "Overgeared" });
+    store.recordSeriesMeta(1, "Overgeared", "A", false);
+    store.setChapterNumbers(1, [349, 350, 351]);
+    store.saveProgress(1, { chapterId: 350, chapterNumber: 350, chapterName: "350", pageIndex: 0, pageOffset: 0, finished: true });
+    expect(store.library(true)[0].unread).toBe(1);
+    // 351 gets read (say, on another listing) without the place moving.
+    store.setChaptersRead(1, [351], true);
+    store.recordReadNumbers(1, [351], true);
+    expect(store.library(true)[0].unread).toBe(0);
+    // Marking it unread brings it back.
+    store.recordReadNumbers(1, [351], false);
+    expect(store.library(true)[0].unread).toBe(1);
+  });
 });

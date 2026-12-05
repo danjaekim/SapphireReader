@@ -73,6 +73,18 @@ describe("downloads", () => {
     expect((await app.inject({ url: "/api/manga/10/downloads" })).json().items).toEqual([]);
   });
 
+  it("opening the series clears downloads of chapters that were marked read some other way", async () => {
+    const { app, store } = await setup();
+    await app.inject({ method: "PUT", url: "/api/library/10", payload: { sourceId: "1", sourceName: "Asura Scans", title: "Nano Machine" } });
+    await app.inject({ method: "PUT", url: "/api/settings/automation", payload: { autoDelete: true, autoDownload: 0 } });
+    await app.inject({ method: "POST", url: "/api/downloads", payload: body({ chapters: [{ id: 501, name: "Chapter 3", number: 3 }] }) });
+    await app.downloader.idle();
+    expect(store.getDownload(501)).toMatchObject({ status: "done" });
+    store.setChaptersRead(10, [501], true);
+    await app.inject({ url: "/api/manga/10" });
+    expect((await app.inject({ url: "/api/manga/10/downloads" })).json().items).toEqual([]);
+  });
+
   it("marks a chapter failed when the source's pages can't be fetched, and can retry it", async () => {
     const { app, store } = await setup();
     // Chapter 502 makes the fake engine return an address outside the allowed pattern.

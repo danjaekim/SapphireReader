@@ -296,7 +296,10 @@ and the page behaves as before.
 Every `CHECK_INTERVAL_HOURS` (6) the checker re-reads each library series (one at a time, paced),
 records new chapters, and pushes an ntfy alert for series you were caught up on. After a check:
 auto-switch offers (§5.7), auto-download of the next N unread chapters (default 3, 0–10), and
-auto-delete of read NAS downloads (every read one, the last you finished too since Nov 25). Sources can be excluded from checks.
+auto-delete of read NAS downloads (every read one, the last you finished too since Nov 25). Opening the series also runs the cleanup (a chapter marked read some other way, e.g. on another
+source, no longer leaves its download behind). The library's unread count treats everything up to the furthest chapter
+finished on any source of the series (`read_numbers`) as read, so a saved place left behind it can't show phantom
+unread chapters; the series page's "Next" button points at the next chapter you haven't read, not just the one after your place (Dec 5). Sources can be excluded from checks.
 
 **Chapters out on another source first** (Dan, Nov 23): for a series you're caught up on, the check also
 reads the chapter lists of its other listings Sapphire already knows (`seen_listings` for its name and

@@ -1999,6 +1999,8 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
           store.saveProgress(id, { chapterId: furthest.id, chapterNumber: furthest.chapterNumber, chapterName: furthest.name, pageIndex: 0, pageOffset: 0, finished: true });
         }
       }
+      // Whatever got marked read some other way (another source, a missed save), its saved copy can go.
+      if (store.inLibrary(id)) autoDeleteFor(id);
     }
     return {
       // Shown under a merged series' primary name; the source's own name stays in sourceTitle.
