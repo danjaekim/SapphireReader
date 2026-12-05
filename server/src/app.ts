@@ -31,7 +31,7 @@ import { findOnSources } from "./alsoliked.js";
 import { pairKey, shownKey, splitVersion, suggestMerges } from "./mergehints.js";
 import { looksCluttered } from "./titles.js";
 import { createNotifier } from "./notify.js";
-import { Store, type ProgressInput, type SwitchOffer } from "./store.js";
+import { Store, type DownloadRow, type ProgressInput, type SwitchOffer } from "./store.js";
 import {
   fetchChapterList,
   fetchMangaDetails,
@@ -2103,8 +2103,38 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
   // ---- Downloads ----
   app.get("/api/downloads", async (req) => {
     const items = store.downloads(gate.unlocked(req.headers.cookie)).map((d) => ({ ...d, mangaTitle: displayTitle(d.mangaTitle), progress: d.status === "downloading" ? downloader.progress(d.chapterId) : null }));
-    return { items, totalBytes: items.reduce((n, d) => n + d.bytes, 0) };
+    return { items, totalBytes: items.reduce((n, d) => n + d.bytes, 0), queue: queueOverview(gate.unlocked(req.headers.cookie)) };
   });
+
+  // Drops every chapter still waiting in the NAS queue (the one downloading now finishes).
+  app.delete("/api/downloads/queue", async () => ({ cleared: store.clearQueuedDownloads() }));
+
+  /**
+   * The queue at a glance while it's working: this run's chapters done and failed, the one downloading now with
+   * its pages, the ones waiting in order, and a time-left guess from the last few chapters. Null when idle.
+   * 18+ rows are counted but not named while locked.
+   */
+  function queueOverview(unlocked: boolean) {
+    const waitingAll = store.queuedDownloads();
+    const currentRow = store.downloads(true).find((d) => d.status === "downloading") ?? null;
+    const b = downloader.batch();
+    if (!currentRow && waitingAll.length === 0) return null;
+    const left = waitingAll.length + (currentRow ? 1 : 0);
+    const name = (d: DownloadRow) => (d.adult && !unlocked ? null : { chapterId: d.chapterId, mangaId: d.mangaId, mangaTitle: displayTitle(d.mangaTitle), chapterName: d.chapterName, chapterNumber: d.chapterNumber });
+    const p = currentRow ? downloader.progress(currentRow.chapterId) : null;
+    const partOfCurrent = p?.total ? p.done / p.total : 0;
+    return {
+      done: b?.done ?? 0,
+      failed: b?.failed ?? 0,
+      total: (b?.done ?? 0) + (b?.failed ?? 0) + left,
+      waitingCount: waitingAll.length,
+      series: new Set([...waitingAll, ...(currentRow ? [currentRow] : [])].map((d) => d.mangaId)).size,
+      current: currentRow ? { ...(name(currentRow) ?? { chapterId: currentRow.chapterId, mangaId: null, mangaTitle: null, chapterName: null, chapterNumber: null }), progress: p } : null,
+      waiting: waitingAll.flatMap((d) => (name(d) ? [name(d)!] : [])).slice(0, 50),
+      etaMs: b?.avgChapterMs ? Math.round(b.avgChapterMs * (left - partOfCurrent)) : null,
+    };
+  }
+
 
   // Which of one series' chapters are saved (for the chapter list and the reader).
   app.get<{ Params: { id: string } }>("/api/manga/:id/downloads", async (req) => ({

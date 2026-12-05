@@ -518,7 +518,26 @@ export interface DownloadState {
   error: string | null;
   progress?: PageProgress | null;
 }
-export const downloads = () => getJson<{ items: DownloadRow[]; totalBytes: number }>("/api/downloads");
+/** The NAS queue while it's working (null when idle). Names are left out for 18+ chapters while locked. */
+export interface QueueItem {
+  chapterId: number;
+  mangaId: number;
+  mangaTitle: string;
+  chapterName: string;
+  chapterNumber: number;
+}
+export interface QueueOverview {
+  done: number;
+  failed: number;
+  total: number;
+  waitingCount: number;
+  series: number;
+  current: (Omit<QueueItem, "mangaId" | "mangaTitle"> & { mangaId: number | null; mangaTitle: string | null; progress: PageProgress | null }) | null;
+  waiting: QueueItem[];
+  etaMs: number | null;
+}
+export const downloads = () => getJson<{ items: DownloadRow[]; totalBytes: number; queue: QueueOverview | null }>("/api/downloads");
+export const clearQueue = () => send("DELETE", "/api/downloads/queue");
 export const seriesDownloads = (mangaId: number) => getJson<{ items: DownloadState[] }>(`/api/manga/${mangaId}/downloads`);
 export const removeDownload = (chapterId: number) => send("DELETE", `/api/downloads/${chapterId}`);
 export const removeSeriesDownloads = (mangaId: number) => send("DELETE", `/api/downloads/series/${mangaId}`);

@@ -1158,3 +1158,25 @@ a.bakaTag:hover { border-color: var(--accent); }
 .extRow .dlProgress { flex: 1; max-width: 260px; }
 .dlState.count { font-size: 12px; font-variant-numeric: tabular-nums; }
 .copyChips { align-items: center; margin: 8px 0 0; }
+
+/* Downloads: the NAS queue at a glance while it works. */
+.queueCard { display: grid; gap: 10px; margin-bottom: 20px; }
+.queueSummary p { margin: 6px 0 0; }
+.queueHead { display: flex; align-items: baseline; gap: 8px; }
+.queueBig { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.queueTag { margin-left: auto; font-size: 12px; padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--fg); }
+.dlProgressBar.queueBar { height: 6px; margin-top: 8px; }
+.queueStats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.queueStats div { display: grid; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.queueStats b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.queueStats .bad b { color: var(--bad); }
+.queueNow { display: flex; gap: 10px; align-items: center; }
+.queueNow img, .queueList img { border-radius: 5px; object-fit: cover; flex: none; }
+.queueNowInfo { flex: 1; display: grid; gap: 4px; min-width: 0; }
+.queueNextHead { display: flex; align-items: baseline; justify-content: space-between; }
+.queueNextHead h3 { margin: 0; }
+.queueList { margin: 0; }
+.queueList .extRow { justify-content: flex-start; gap: 10px; }
+.queueNum { width: 18px; text-align: right; font-variant-numeric: tabular-nums; flex: none; }
+.queueItem { display: grid; min-width: 0; line-height: 1.3; }
+.queueItem a { color: var(--fg); text-decoration: none; font-weight: 600; }

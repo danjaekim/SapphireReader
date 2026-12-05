@@ -34,6 +34,8 @@ describe("downloads", () => {
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ chapterId: 501, status: "done", pages: 2 });
     expect(totalBytes).toBe(4); // two 2-byte fake pages
+    // Nothing queued or downloading: no queue overview.
+    expect((await app.inject({ url: "/api/downloads" })).json().queue).toBeNull();
     // Page progress is only for the chapter downloading now; finished ones carry none.
     expect(items[0].progress).toBeNull();
     expect(app.downloader.progress(501)).toBeNull();

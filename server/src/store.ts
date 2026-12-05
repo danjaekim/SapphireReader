@@ -974,6 +974,16 @@ export class Store {
     return r ? toDownload(r) : null;
   }
 
+  /** Chapters waiting to download, in the order they'll go. */
+  queuedDownloads(): DownloadRow[] {
+    return (this.db.prepare("SELECT * FROM downloads WHERE status = 'queued' ORDER BY created_at, chapter_id").all() as Record<string, unknown>[]).map(toDownload);
+  }
+
+  /** Drops every chapter still waiting (not the one downloading); returns how many. */
+  clearQueuedDownloads(): number {
+    return Number(this.db.prepare("DELETE FROM downloads WHERE status = 'queued'").run().changes);
+  }
+
   setDownloadState(chapterId: number, state: { status: DownloadRow["status"]; pages?: number; bytes?: number; error?: string | null }): void {
     this.db
       .prepare("UPDATE downloads SET status = ?, pages = COALESCE(?, pages), bytes = COALESCE(?, bytes), error = ? WHERE chapter_id = ?")

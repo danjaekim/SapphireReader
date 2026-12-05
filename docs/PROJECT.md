@@ -483,6 +483,11 @@ offline chapters use Cache Storage and the service worker, and only work over ht
   page. The series page shows one bar for the NAS chapter in progress (with how many wait) and one for saving to this
   device (`saveManyOffline` reports pages through `onPage`); chapter rows show the NAS percentage; Downloads shows a
   bar per downloading chapter.
+- *Queue overview* (Dan, Dec 5, mock A): while the NAS queue works, Downloads opens with a summary card ("3 of 12"
+  chapters, overall bar counting the current chapter's pages, time left from the last 5 chapters' average, Waiting /
+  Series / Failed), the chapter downloading now with its page bar, and Up next in queue order (4 shown, "+ N more", Clear
+  waiting → `DELETE /api/downloads/queue`). `queue` on `GET /api/downloads` (`queueOverview`); the batch (`Downloader.batch`,
+  memory only) runs from the queue leaving empty until it's empty again. 18+ queue rows are counted but not named while locked.
 
 **Offline mode on phones** (Dan, Nov 23, all four parts):
 - *Detection* (`connection.ts`): every API call goes through `apiFetch`; a failed connection, or a response

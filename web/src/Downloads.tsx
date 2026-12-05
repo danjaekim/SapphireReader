@@ -3,7 +3,7 @@ import { ProgressBar } from "./progress";
 import { tidyTitle } from "./titles";
 import { toast, toastError } from "./toast";
 import { useEffect, useMemo, useState } from "react";
-import { downloads, removeDownload, removeSeriesDownloads, thumbnailUrl, type DownloadRow } from "./api";
+import { clearQueue, downloads, type QueueOverview, removeDownload, removeSeriesDownloads, thumbnailUrl, type DownloadRow } from "./api";
 import { readHref, seriesHref } from "./route";
 import { autoRemoveOn, offlineSupported, removeOffline, setAutoRemove, useOfflineChapters } from "./offline";
 import { pendingCount } from "./connection";
@@ -21,6 +21,7 @@ export function Downloads() {
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  const [queue, setQueue] = useState<QueueOverview | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -30,6 +31,7 @@ export function Downloads() {
         if (cancelled) return;
         setItems(r.items);
         setTotal(r.totalBytes);
+        setQueue(r.queue ?? null);
         if (r.items.some((d) => d.status === "queued" || d.status === "downloading")) timer = window.setTimeout(() => setTick((t) => t + 1), 2000);
       },
       (e: unknown) => !cancelled && setError(e instanceof Error ? e.message : "Couldn't load downloads."),
@@ -65,6 +67,7 @@ export function Downloads() {
 
   return (
     <>
+      {queue && <QueueCard q={queue} onClear={() => act(clearQueue, `Cleared ${queue.waitingCount} waiting chapter${queue.waitingCount === 1 ? "" : "s"}.`)} />}
       <OnThisDevice />
       <h3>On the NAS</h3>
       {items.length === 0 && <p className="muted">Nothing downloaded yet. Use the ⬇ button on a chapter, in the chapter list or while reading.</p>}
@@ -112,6 +115,84 @@ export function Downloads() {
         );
       })}
     </>
+  );
+}
+
+const chLabel = (q: { chapterNumber: number | null; chapterName: string | null }) =>
+  q.chapterNumber !== null && q.chapterNumber >= 0 ? `Ch. ${Number.isInteger(q.chapterNumber) ? q.chapterNumber : q.chapterNumber.toFixed(1)}` : q.chapterName ?? "A chapter";
+
+function timeLeft(ms: number): string {
+  const min = Math.round(ms / 60_000);
+  if (min < 1) return "Less than a minute left";
+  if (min < 60) return `About ${min} minute${min === 1 ? "" : "s"} left`;
+  const h = Math.floor(min / 60);
+  return `About ${h} h ${min % 60} min left`;
+}
+
+/** The NAS queue at a glance while it works: this run's overall bar, the chapter downloading now, what's next. */
+function QueueCard({ q, onClear }: { q: QueueOverview; onClear: () => void }) {
+  const [showAll, setShowAll] = useState(false);
+  const p = q.current?.progress;
+  // The chapter in progress counts by its pages, so the overall bar moves between chapters too.
+  const part = p?.total ? p.done / p.total : 0;
+  const pct = q.total > 0 ? Math.round(((q.done + q.failed + part) / q.total) * 100) : 0;
+  const waiting = showAll ? q.waiting : q.waiting.slice(0, 4);
+  const hidden = q.waitingCount - waiting.length;
+  return (
+    <section className="queueCard" aria-label="Download queue">
+      <div className="card queueSummary">
+        <div className="queueHead">
+          <span className="queueBig">{q.done + q.failed} of {q.total}</span>
+          <span className="muted small">chapters</span>
+          <span className="queueTag">Working</span>
+        </div>
+        <div className="dlProgressBar queueBar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="Overall progress">
+          <i style={{ width: `${pct}%` }} />
+        </div>
+        <p className="muted small">{q.etaMs !== null ? timeLeft(q.etaMs) : "Time left shows once the first chapter is done"}</p>
+        <div className="queueStats">
+          <div><b>{q.waitingCount}</b><span className="muted small">Waiting</span></div>
+          <div><b>{q.series}</b><span className="muted small">Series</span></div>
+          <div className={q.failed > 0 ? "bad" : ""}><b>{q.failed}</b><span className="muted small">Failed</span></div>
+        </div>
+      </div>
+      {q.current && (
+        <div className="card queueNow">
+          {q.current.mangaId !== null && <img src={thumbnailUrl(q.current.mangaId)} alt="" width={32} height={46} />}
+          <div className="queueNowInfo">
+            <strong className="clamp1">{q.current.mangaTitle ? tidyTitle(q.current.mangaTitle) : "18+ series"}</strong>
+            <ProgressBar label={chLabel(q.current)} progress={q.current.progress} />
+          </div>
+        </div>
+      )}
+      {q.waitingCount > 0 && (
+        <>
+          <div className="queueNextHead">
+            <h3>Up next</h3>
+            <button type="button" className="linkish" onClick={onClear}>Clear waiting</button>
+          </div>
+          <ol className="extList queueList">
+            {waiting.map((w, i) => (
+              <li key={w.chapterId} className="extRow">
+                <span className="queueNum muted small">{i + 1}</span>
+                <img src={thumbnailUrl(w.mangaId)} alt="" width={26} height={38} loading="lazy" />
+                <span className="queueItem">
+                  <a href={seriesHref(w.mangaId)} className="clamp1">{tidyTitle(w.mangaTitle)}</a>
+                  <span className="muted small">{chLabel(w)}</span>
+                </span>
+              </li>
+            ))}
+            {hidden > 0 && (
+              <li className="extRow">
+                <button type="button" className="linkish" onClick={() => setShowAll(true)} disabled={showAll}>
+                  {showAll ? `+ ${hidden} more not listed` : `+ ${hidden} more`}
+                </button>
+              </li>
+            )}
+          </ol>
+        </>
+      )}
+    </section>
   );
 }
 
