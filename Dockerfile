@@ -17,6 +17,8 @@ FROM node:22-alpine
 ENV NODE_ENV=production PORT=8080 WEB_DIR=/app/public
 ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION
+ARG APP_BUILT=
+ENV APP_BUILT=$APP_BUILT
 WORKDIR /app
 COPY --from=server /server/node_modules ./node_modules
 COPY --from=server /server/dist ./dist

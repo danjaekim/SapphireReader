@@ -9,6 +9,7 @@ export function clearUpdateCache(): void {
   digestCache.clear();
   tokenCache.clear();
   revisionCache.clear();
+  builtCache.clear();
   commitCache = null;
 }
 
@@ -19,6 +20,9 @@ export interface UpdateInfo {
   available: boolean | null;
   /** The version (short commit) of the newest published image, when it can be worked out. */
   latest: string | null;
+  /** When the newest published image and the installed one were built (ISO), when known. */
+  latestBuilt?: string | null;
+  currentBuilt?: string | null;
   /** A newer build than the published image is still being made (it'll be installable soon). */
   building?: boolean;
   /** Why it couldn't check. */
@@ -78,6 +82,7 @@ async function tagDigest(config: Config, tag: string, fetchImpl: FetchLike): Pro
 }
 
 const revisionCache = new Map<string, string | null>();
+const builtCache = new Map<string, string | null>();
 const MANIFEST_ACCEPT = "application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json";
 
 /**
@@ -87,7 +92,7 @@ const MANIFEST_ACCEPT = "application/vnd.oci.image.index.v1+json, application/vn
  */
 async function imageRevision(config: Config, tag: string, digest: string, fetchImpl: FetchLike): Promise<string | null> {
   const repo = imageRepo(config);
-  if (revisionCache.has(digest)) return revisionCache.get(digest) ?? null;
+  if (revisionCache.has(digest) && builtCache.has(digest)) return revisionCache.get(digest) ?? null;
   try {
     const { token } = await registryToken(config, repo, fetchImpl);
     if (!token) return null;
@@ -105,7 +110,10 @@ async function imageRevision(config: Config, tag: string, digest: string, fetchI
     }
     const configDigest = (manifest.config as { digest?: string } | undefined)?.digest;
     if (!configDigest) return null;
-    const cfg = (await get(`blobs/${configDigest}`, "application/vnd.oci.image.config.v1+json")) as { config?: { Labels?: Record<string, string> | null; Env?: string[] | null } };
+    const cfg = (await get(`blobs/${configDigest}`, "application/vnd.oci.image.config.v1+json")) as { created?: string; config?: { Labels?: Record<string, string> | null; Env?: string[] | null } };
+    // When it was built: baked in as APP_BUILT by newer builds, else the image's own creation time.
+    const built = cfg.config?.Env?.find((e) => e.startsWith("APP_BUILT="))?.slice("APP_BUILT=".length) || cfg.config?.Labels?.["org.opencontainers.image.created"] || cfg.created;
+    builtCache.set(digest, built && !Number.isNaN(Date.parse(built)) ? new Date(built).toISOString() : null);
     // The build bakes its commit into the image as APP_VERSION (that's how the app knows its own
     // version); newer builds also carry the standard revision label.
     const fromEnv = cfg.config?.Env?.find((e) => e.startsWith("APP_VERSION="))?.slice("APP_VERSION=".length);
@@ -159,6 +167,17 @@ async function buildState(config: Config, sha: string, fetchImpl: FetchLike): Pr
  * Compares the image this copy runs with the newest published image ("latest" on GHCR). Both are
  * identified by their digests, so a new commit only counts once its image actually exists.
  */
+/** When a published image was built (read along with its commit). */
+async function imageBuilt(config: Config, tag: string, digest: string, fetchImpl: FetchLike): Promise<string | null> {
+  await imageRevision(config, tag, digest, fetchImpl);
+  return builtCache.get(digest) ?? null;
+}
+
+const envBuilt = () => {
+  const v = process.env.APP_BUILT;
+  return v && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null;
+};
+
 export async function updateInfo(config: Config, current: string, fetchImpl: FetchLike): Promise<UpdateInfo> {
   const enabled = config.updateUrl !== "" && config.updateToken !== "";
   const base = { enabled, available: null, latest: null, building: false } as const;
@@ -198,7 +217,9 @@ export async function updateInfo(config: Config, current: string, fetchImpl: Fet
       }
     }
   }
-  return { enabled, available, latest: latestName, building, problem };
+  const currentBuilt = envBuilt() ?? (await imageBuilt(config, `sha-${current}`, mine.digest, fetchImpl));
+  const latestBuilt = available ? await imageBuilt(config, "latest", latest.digest, fetchImpl) : currentBuilt;
+  return { enabled, available, latest: latestName, latestBuilt, currentBuilt, building, problem };
 }
 
 /**

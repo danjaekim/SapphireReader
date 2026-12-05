@@ -7,11 +7,11 @@ const config = { ...loadConfig({}), updateUrl: "http://watchtower:8080", updateT
 beforeEach(clearUpdateCache);
 
 /** A fake GHCR + GitHub: `tags` maps a tag to its digest; `commits` is main's history, newest first. */
-function fakeWorld(opts: { tags: Record<string, string>; commits?: string[]; runs?: { status: string; conclusion: string | null }[]; denied?: boolean; revision?: string }) {
+function fakeWorld(opts: { tags: Record<string, string>; commits?: string[]; runs?: { status: string; conclusion: string | null }[]; denied?: boolean; revision?: string; created?: string }) {
   return (async (url: string, init?: RequestInit) => {
     const u = String(url);
     if (u.startsWith("https://ghcr.io/token")) return opts.denied ? new Response("{}", { status: 401 }) : new Response(JSON.stringify({ token: "t" }));
-    if (u.includes("/blobs/")) return new Response(JSON.stringify({ config: { Labels: null, Env: ["PATH=/usr/bin", `APP_VERSION=${(opts.revision ?? "").padEnd(40, "0")}`] } }));
+    if (u.includes("/blobs/")) return new Response(JSON.stringify({ created: opts.created, config: { Labels: null, Env: ["PATH=/usr/bin", `APP_VERSION=${(opts.revision ?? "").padEnd(40, "0")}`] } }));
     const m = u.match(/ghcr\.io\/v2\/.+\/manifests\/(.+)$/);
     if (m && init?.method !== "HEAD") {
       if (!opts.revision) return new Response(null, { status: 404 });
@@ -38,6 +38,11 @@ describe("updater", () => {
   it("names the newest image from its own revision label, even when GitHub's commit list can't be read", async () => {
     const f = fakeWorld({ tags: { latest: "sha256:new", "sha-1111111": "sha256:old" }, commits: [], revision: "abcdef1" });
     expect(await updateInfo(config, "1111111", f)).toMatchObject({ available: true, latest: "abcdef1" });
+  });
+
+  it("says when the installed and newest images were built", async () => {
+    const f = fakeWorld({ tags: { latest: "sha256:new", "sha-1111111": "sha256:old" }, commits: [], revision: "abcdef1", created: "2026-12-05T19:20:00Z" });
+    expect(await updateInfo(config, "1111111", f)).toMatchObject({ latestBuilt: "2026-12-05T19:20:00.000Z", currentBuilt: "2026-12-05T19:20:00.000Z" });
   });
 
   it("says you're up to date when your image is the newest published one", async () => {

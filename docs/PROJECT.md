@@ -514,7 +514,9 @@ hand), except the chapter your place is on; finishing or marking also tops up au
 ### 5.9 Updates and backups
 
 Settings compares the running image with the newest on GHCR (by digest; commit label for the
-version), and the engine with the newest Suwayomi release. Update now asks Watchtower over its HTTP
+version), and the engine with the newest Suwayomi release. Installed and Latest each show when they were built
+(Dan, Dec 5): CI bakes `APP_BUILT` (UTC build time) into the image next to `APP_VERSION`; for the latest image and
+older builds without it, the image config's `created` time is read from GHCR (`latestBuilt`, `currentBuilt` on `/api/update`). Update now asks Watchtower over its HTTP
 API; the engine updates only on request. The database is snapshotted daily (7 kept) and can be
 downloaded from Settings.
 

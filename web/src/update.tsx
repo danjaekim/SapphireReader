@@ -6,6 +6,9 @@ export interface UpdateInfo {
   enabled: boolean;
   available: boolean | null;
   latest: string | null;
+  /** When the newest and the installed versions were built (ISO), when known. */
+  latestBuilt?: string | null;
+  currentBuilt?: string | null;
   /** The new version is on GitHub but its image is still being built. */
   building?: boolean;
   current?: string;
@@ -111,8 +114,17 @@ const PROBLEMS: Record<string, string> = {
 };
 
 /** A version as the update cards show it: monospace when known, a muted dash-style note when not. */
-function Version({ v }: { v: string | null | undefined }) {
-  return v ? <code className="versionValue">{v}</code> : <span className="versionValue muted">unknown</span>;
+function Version({ v, built }: { v: string | null | undefined; built?: string | null }) {
+  return (
+    <>
+      {v ? <code className="versionValue">{v}</code> : <span className="versionValue muted">unknown</span>}
+      {built && (
+        <span className="versionBuilt muted small" title={new Date(built).toLocaleString()}>
+          Built {new Date(built).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+        </span>
+      )}
+    </>
+  );
 }
 
 /** The "Software update" card in Settings. */
@@ -136,8 +148,8 @@ export function UpdateCard() {
       {busy ? (
         <>
           <dl className="versionList">
-            <div><dt>Installed</dt><dd><Version v={info?.current} /></dd></div>
-            <div><dt>Latest</dt><dd><Version v={info?.latest} /></dd></div>
+            <div><dt>Installed</dt><dd><Version v={info?.current} built={info?.currentBuilt} /></dd></div>
+            <div><dt>Latest</dt><dd><Version v={info?.latest} built={info?.latestBuilt} /></dd></div>
           </dl>
           <div className="statusSlot">
             <Loading label={u.message ?? "Updating…"} size="sm" block={false} />
@@ -152,8 +164,8 @@ export function UpdateCard() {
       ) : (
         <>
           <dl className="versionList">
-            <div><dt>Installed</dt><dd><Version v={info.current} /></dd></div>
-            <div><dt>Latest</dt><dd><Version v={info.latest} /></dd></div>
+            <div><dt>Installed</dt><dd><Version v={info.current} built={info.currentBuilt} /></dd></div>
+            <div><dt>Latest</dt><dd><Version v={info.latest} built={info.latestBuilt} /></dd></div>
           </dl>
           <div className="statusSlot">
           {checking && <Loading label="Checking for a newer version…" size="sm" block={false} />}
