@@ -191,19 +191,49 @@ export async function changelog(config: Config, fetchImpl: FetchLike, limit = 60
   const res = await fetchImpl(`https://api.github.com/repos/${config.updateRepo}/commits?sha=main&per_page=${limit}`, {
     headers: { ...GH_HEADERS, ...(config.updateGithubToken ? { authorization: `Bearer ${config.updateGithubToken}` } : {}) },
     signal: AbortSignal.timeout(8000),
-  });
-  if (!res.ok) {
-    if (changelogCache) return changelogCache.entries;
-    throw new Error(`GitHub answered ${res.status}`);
+  }).catch(() => new Response(null, { status: 599 }));
+  let commits: { sha: string; message: string; at: string }[];
+  if (res.ok) {
+    const raw = (await res.json()) as { sha: string; commit: { message: string; committer?: { date?: string }; author?: { date?: string } } }[];
+    commits = raw.map((c) => ({ sha: c.sha, message: c.commit.message, at: c.commit.committer?.date ?? c.commit.author?.date ?? "" }));
+  } else {
+    // GitHub's API allows only 60 unauthenticated calls an hour per address, and the update check uses some of
+    // them; the repo's public commits feed (last 20) isn't counted against that.
+    commits = await commitsFeed(config, fetchImpl).catch(() => []);
+    if (commits.length === 0) {
+      if (changelogCache) return changelogCache.entries;
+      throw new Error(res.status === 599 ? "GitHub can't be reached" : `GitHub answered ${res.status}${res.status === 403 || res.status === 429 ? " (too many requests; try again within the hour)" : ""}`);
+    }
   }
-  const raw = (await res.json()) as { sha: string; commit: { message: string; committer?: { date?: string }; author?: { date?: string } } }[];
-  const entries = raw.map((c) => {
-    const lines = c.commit.message.split("\n");
-    const details = detailItems(lines.slice(1));
-    return { version: c.sha.slice(0, 7), at: c.commit.committer?.date ?? c.commit.author?.date ?? "", summary: lines[0].trim(), details };
+  const entries = commits.map((c) => {
+    const lines = c.message.split("\n");
+    return { version: c.sha.slice(0, 7), at: c.at, summary: lines[0].trim(), details: detailItems(lines.slice(1)) };
   });
   changelogCache = { at: Date.now(), entries };
   return entries;
+}
+
+const unescapeXml = (t: string) =>
+  t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
+
+/** main's newest commits from github.com/<repo>/commits/main.atom (full messages, no API quota). */
+export async function commitsFeed(config: Config, fetchImpl: FetchLike): Promise<{ sha: string; message: string; at: string }[]> {
+  const res = await fetchImpl(`https://github.com/${config.updateRepo}/commits/main.atom`, { headers: { "user-agent": "sapphire" }, signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(`feed answered ${res.status}`);
+  const xml = await res.text();
+  const out: { sha: string; message: string; at: string }[] = [];
+  for (const m of xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
+    const e = m[1];
+    const sha = /Commit\/([0-9a-f]{7,40})</.exec(e)?.[1];
+    const at = /<updated>([^<]+)<\/updated>/.exec(e)?.[1] ?? "";
+    const content = /<content[^>]*>([\s\S]*?)<\/content>/.exec(e)?.[1];
+    if (!sha || content === undefined) continue;
+    // The content is an HTML <pre> holding the message, escaped once for XML and once more as HTML.
+    const html = unescapeXml(content).trim();
+    const message = unescapeXml(html.replace(/^<pre[^>]*>/, "").replace(/<\/pre>$/, ""));
+    out.push({ sha, message, at });
+  }
+  return out;
 }
 
 /** Whether the newest commit's build is still running (so a newer image is coming) or failed. */

@@ -179,7 +179,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
       return { current: VERSION, entries: await changelog(config, fetchImpl ?? fetch) };
     } catch (err) {
       req.log.warn(err);
-      return reply.code(502).send({ error: "Couldn't load the changelog from GitHub." });
+      return reply.code(502).send({ error: `Couldn't load the changelog: ${err instanceof Error ? err.message : "GitHub didn't answer"}.` });
     }
   });
 

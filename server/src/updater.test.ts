@@ -38,6 +38,17 @@ describe("updater", () => {
     ]);
   });
 
+  it("falls back to the commits feed when GitHub's API refuses (rate limit)", async () => {
+    const feed = `<feed><entry><id>tag:github.com,2008:Grit::Commit/abcdef1234567</id><updated>2026-12-05T19:00:00Z</updated>
+      <content type="html">&lt;pre style=&#39;x&#39;&gt;Liked page
+
+- Tabs for 18+ &amp;amp; more
+
+Co-Authored-By: X &amp;lt;x@y&amp;gt;&lt;/pre&gt;</content></entry></feed>`;
+    const f = (async (url: string) => (String(url).endsWith(".atom") ? new Response(feed) : new Response("{}", { status: 403 }))) as unknown as typeof fetch;
+    expect(await changelog(config, f)).toEqual([{ version: "abcdef1", at: "2026-12-05T19:00:00Z", summary: "Liked page", details: ["Tabs for 18+ & more"] }]);
+  });
+
   it("builds the changelog from commit messages, dropping trailers", async () => {
     const f = (async () =>
       new Response(
