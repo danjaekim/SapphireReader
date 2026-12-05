@@ -2510,6 +2510,18 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
       Number.isInteger(b.pageIndex) &&
       typeof b.pageOffset === "number";
     if (!valid) return reply.code(400).send({ error: "Bad request." });
+    // Your place is the furthest you've got: opening an older chapter again (a stale link, a re-read, a late
+    // save) doesn't pull it back from a later chapter you've finished. The older chapter still counts as read
+    // if you finish it, and "Mark unread" still moves the place back on purpose.
+    const cur = store.getProgress(id);
+    const behind = !!cur && b.chapterNumber! < cur.chapterNumber && b.chapterId !== cur.chapterId && store.readChapterIds(id).includes(cur.chapterId);
+    if (behind) {
+      if (b.finished === true) {
+        store.setChaptersRead(id, [b.chapterId!], true);
+        store.recordReadNumbers(id, [b.chapterNumber!], true);
+      }
+      return { ok: true };
+    }
     store.saveProgress(id, {
       chapterId: b.chapterId!,
       chapterNumber: b.chapterNumber!,

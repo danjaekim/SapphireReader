@@ -299,7 +299,11 @@ auto-switch offers (§5.7), auto-download of the next N unread chapters (default
 auto-delete of read NAS downloads (every read one, the last you finished too since Nov 25). Opening the series also runs the cleanup (a chapter marked read some other way, e.g. on another
 source, no longer leaves its download behind). The library's unread count treats everything up to the furthest chapter
 finished on any source of the series (`read_numbers`) as read, so a saved place left behind it can't show phantom
-unread chapters; the series page's "Next" button points at the next chapter you haven't read, not just the one after your place (Dec 5). Sources can be excluded from checks.
+unread chapters; the series page's "Next" button points at the next chapter you haven't read, not just the one after your place (Dec 5).
+Your place is the furthest you've got: `PUT /api/progress/:id` for a chapter numbered below the current place, while the
+place's chapter is finished, doesn't move the place (finishing that older chapter still marks it read). So opening an
+older chapter from a stale link or re-reading never pulls "Continue" back (Dan, Dec 5: the library card opened the
+already-read latest chapter and the place ended up one behind). "Mark unread" still moves it back on purpose. Sources can be excluded from checks.
 
 **Chapters out on another source first** (Dan, Nov 23): for a series you're caught up on, the check also
 reads the chapter lists of its other listings Sapphire already knows (`seen_listings` for its name and

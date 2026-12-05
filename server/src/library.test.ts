@@ -79,6 +79,24 @@ describe("library api", () => {
     expect((await app.inject({ method: "GET", url: "/api/library" })).json().items).toEqual([]);
   });
 
+  it("doesn't pull your place back to an older chapter once you've finished a later one", async () => {
+    const store = new Store(":memory:");
+    const app = await buildApp(config, { fetchImpl: fakeEngine(), store });
+    await app.inject({ method: "PUT", url: "/api/library/10", payload: { sourceId: "1", sourceName: "Asura Scans", title: "Nano Machine" } });
+    const put = (chapterId: number, chapterNumber: number, finished: boolean) =>
+      app.inject({ method: "PUT", url: "/api/progress/10", payload: { chapterId, chapterNumber, chapterName: `Chapter ${chapterNumber}`, pageIndex: 1, pageOffset: 0.5, finished } });
+    await put(502, 236.5, true);
+    // Opening an older chapter again, even reading it through, leaves your place where it is.
+    await put(501, 3, false);
+    expect(store.getProgress(10)).toMatchObject({ chapterId: 502 });
+    await put(501, 3, true);
+    expect(store.getProgress(10)).toMatchObject({ chapterId: 502 });
+    expect(store.readChapterIds(10).sort()).toEqual([501, 502]);
+    // The chapter you're on still saves its own page.
+    await put(502, 236.5, false);
+    expect(store.getProgress(10)).toMatchObject({ chapterId: 502, pageIndex: 1 });
+  });
+
   it("rejects malformed progress", async () => {
     const app = await buildApp(config, { fetchImpl: fakeEngine() });
     const res = await app.inject({ method: "PUT", url: "/api/progress/10", payload: { chapterId: "nope" } });
