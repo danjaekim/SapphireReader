@@ -27,13 +27,19 @@ export class Downloader {
   /** Page progress of the chapter being downloaded now; kept in memory only. */
   private live = new Map<number, DownloadProgress>();
   /** The run of downloads since the queue was last empty: for the overall bar and time left. */
-  private batchState: { startedAt: string; done: number; failed: number; ms: number[] } | null = null;
+  private batchState: { startedAt: string; done: number; failed: number; adultDone: number; adultFailed: number; ms: number[] } | null = null;
 
-  batch(): { startedAt: string; done: number; failed: number; avgChapterMs: number | null } | null {
+  /** This run's totals; 18+ chapters are left out of them unless `withAdult`. */
+  batch(withAdult: boolean): { startedAt: string; done: number; failed: number; avgChapterMs: number | null } | null {
     const b = this.batchState;
     if (!b) return null;
     const recent = b.ms.slice(-5);
-    return { startedAt: b.startedAt, done: b.done, failed: b.failed, avgChapterMs: recent.length ? recent.reduce((x, y) => x + y, 0) / recent.length : null };
+    return {
+      startedAt: b.startedAt,
+      done: b.done - (withAdult ? 0 : b.adultDone),
+      failed: b.failed - (withAdult ? 0 : b.adultFailed),
+      avgChapterMs: recent.length ? recent.reduce((x, y) => x + y, 0) / recent.length : null,
+    };
   }
 
   progress(chapterId: number): DownloadProgress | null {
@@ -84,18 +90,20 @@ export class Downloader {
     for (let row = this.store.nextQueuedDownload(); row; row = this.store.nextQueuedDownload()) {
       this.store.setDownloadState(row.chapterId, { status: "downloading" });
       this.live.set(row.chapterId, { done: 0, total: null, lastAt: new Date().toISOString() });
-      this.batchState ??= { startedAt: new Date().toISOString(), done: 0, failed: 0, ms: [] };
+      this.batchState ??= { startedAt: new Date().toISOString(), done: 0, failed: 0, adultDone: 0, adultFailed: 0, ms: [] };
       const began = Date.now();
       try {
         const { pages, bytes } = await this.fetchChapter(row.mangaId, row.chapterId);
         this.store.setDownloadState(row.chapterId, { status: "done", pages, bytes });
         this.batchState.done++;
+        if (row.adult) this.batchState.adultDone++;
         this.batchState.ms.push(Date.now() - began);
       } catch (err) {
         rmSync(this.chapterDir(row.mangaId, row.chapterId), { recursive: true, force: true });
         this.log?.warn(err, `download of chapter ${row.chapterId} failed`);
         this.store.setDownloadState(row.chapterId, { status: "failed", error: err instanceof Error ? err.message : "unknown error" });
         this.batchState.failed++;
+        if (row.adult) this.batchState.adultFailed++;
       } finally {
         this.live.delete(row.chapterId);
       }

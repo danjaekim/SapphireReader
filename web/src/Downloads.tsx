@@ -16,7 +16,7 @@ function size(bytes: number) {
 const label = (d: DownloadRow) => (d.chapterNumber >= 0 ? `Ch. ${Number.isInteger(d.chapterNumber) ? d.chapterNumber : d.chapterNumber.toFixed(1)}` : d.chapterName);
 
 /** Chapters saved on the NAS, readable without asking the source site. */
-export function Downloads() {
+export function Downloads({ adultOn = false }: { adultOn?: boolean }) {
   const [items, setItems] = useState<DownloadRow[] | null>(null);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +68,7 @@ export function Downloads() {
   return (
     <>
       {queue && <QueueCard q={queue} onClear={() => act(clearQueue, `Cleared ${queue.waitingCount} waiting chapter${queue.waitingCount === 1 ? "" : "s"}.`)} />}
-      <OnThisDevice />
+      <OnThisDevice adultOn={adultOn} />
       <h3>On the NAS</h3>
       {items.length === 0 && <p className="muted">Nothing downloaded yet. Use the ⬇ button on a chapter, in the chapter list or while reading.</p>}
       {items.length > 0 && (
@@ -197,8 +197,9 @@ function QueueCard({ q, onClear }: { q: QueueOverview; onClear: () => void }) {
 }
 
 /** Chapters saved in this browser for reading with no connection at all. */
-function OnThisDevice() {
-  const items = useOfflineChapters();
+function OnThisDevice({ adultOn }: { adultOn: boolean }) {
+  // Saved 18+ chapters (and older saves not yet known to be safe) stay out of the list while 18+ mode is off.
+  const items = useOfflineChapters()?.filter((c) => adultOn || c.adult === false) ?? null;
   const [autoRemove, setAuto] = useState(autoRemoveOn());
   const waiting = pendingCount();
   if (!offlineSupported()) {

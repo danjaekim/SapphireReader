@@ -20,6 +20,8 @@ const chapterText = (c: { chapterNumber: number; name: string }) =>
 export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: number; chapterId: number; startPage?: number; onMenu: () => void }) {
   const [chrome, setChrome] = useState(false);
   const [rawData, setData] = useState<SeriesData | null>(null);
+  // 18+ series while 18+ mode is off: the server refuses it, and nothing of it is shown here.
+  const [locked, setLocked] = useState(false);
   // Same copy choice as the series page; a hidden copy opened directly still reads with the full list.
   const data = useMemo(() => {
     if (!rawData) return null;
@@ -41,7 +43,9 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
     series(mangaId).then((d) => {
       setData(d);
       if (d.reader) setPrefs({ mode: d.reader.mode, direction: d.reader.direction });
-    }, () => {});
+    }, (e: unknown) => {
+      if (e instanceof Error && e.message === "18+ mode is locked.") setLocked(true);
+    });
   }, [mangaId]);
 
   useEffect(() => {
@@ -332,6 +336,15 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
   const total = pages?.length ?? 0;
   const pageLabel = pages ? (atEnd ? "End" : `Page ${Math.min(current + 1, total)} of ${total}`) : "";
 
+  if (locked) {
+    return (
+      <section className="reader">
+        <p className="bad"><strong>18+ mode is locked.</strong></p>
+        <p className="muted">Turn it on from the menu to read this.</p>
+        <a className="button small" href="#/">Go home</a>
+      </section>
+    );
+  }
   return (
     <section className={`reader ${paged ? "paged" : ""}`} onClick={onTap} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
       <header className={`readerBar readerTop ${chrome ? "show" : ""}`}>

@@ -804,6 +804,24 @@ export class Store {
     return out;
   }
 
+  /**
+   * Whether a series is already known to be 18+ (a mark you made or the check's answer, else any place that
+   * remembers it as 18+). Used to keep its pages out of reach while 18+ mode is off; a series never seen
+   * before is judged when its page is loaded.
+   */
+  knownAdult(mangaId: number): boolean {
+    const checked = this.db.prepare("SELECT adult FROM series_adult WHERE manga_id = ?").get(mangaId) as { adult: number } | undefined;
+    if (checked) return checked.adult === 1;
+    for (const table of ["library", "series_meta", "likes", "not_interested"]) {
+      try {
+        if (this.db.prepare(`SELECT 1 FROM ${table} WHERE manga_id = ? AND adult = 1`).get(mangaId)) return true;
+      } catch {
+        // A table without that column on an old database.
+      }
+    }
+    return false;
+  }
+
   putSeriesAdult(mangaId: number, adult: boolean, basis: string): void {
     this.db
       .prepare("INSERT INTO series_adult (manga_id, adult, basis, checked_at) VALUES (?, ?, ?, ?) ON CONFLICT(manga_id) DO UPDATE SET adult = excluded.adult, basis = excluded.basis, checked_at = excluded.checked_at")

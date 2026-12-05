@@ -812,7 +812,16 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
             ))}
         </div>
       , document.body)}
-      {error && (
+      {error === "18+ mode is locked." && (
+        <div className="loadError">
+          <p className="bad"><strong>18+ mode is locked.</strong></p>
+          <p className="muted small">Turn it on from the menu to open this series.</p>
+          <div className="actions">
+            <button type="button" className="button small secondary" onClick={() => goBack()}>Go back</button>
+          </div>
+        </div>
+      )}
+      {error && error !== "18+ mode is locked." && (
         <div className="loadError">
           <p className="bad"><strong>{error}</strong></p>
           {errorDetail && <p className="muted small">The source said: {errorDetail}</p>}

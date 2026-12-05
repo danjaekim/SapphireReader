@@ -90,6 +90,12 @@ const pageOf = (v: string | undefined) => {
   return Number.isInteger(n) && n >= 1 && n <= 50 ? n : 1;
 };
 
+class LockedError extends Error {
+  constructor() {
+    super("18+ mode is locked.");
+  }
+}
+
 export async function buildApp(config: Config, options: AppOptions = {}): Promise<FastifyInstance> {
   const app = Fastify({ logger: true, maxParamLength: 1000 });
   // Smaller API and app downloads, which matters most on a phone over Tailscale. Images are left alone.
@@ -111,6 +117,13 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
   store.requeueInterruptedDownloads();
   downloader.kick();
   app.decorate("downloader", downloader);
+  // A series already known to be 18+ is out of reach while 18+ mode is off: its page, cover, chapter pages and
+  // everything else under /api/manga/<id>/... (a stale link, history entry or typed address gets "locked").
+  app.addHook("onRequest", async (req, reply) => {
+    const m = /^\/api\/(?:manga|read)\/(\d+)(?:[/?]|$)/.exec(req.url);
+    if (!m || gate.unlocked(req.headers.cookie) || !store.knownAdult(Number(m[1]))) return;
+    return reply.code(403).send({ error: "18+ mode is locked." });
+  });
   // 18+ sources are only used while this browser has unlocked 18+ mode.
   const scopeFor = (req: { headers: { cookie?: string } }): Scope => (gate.unlocked(req.headers.cookie) ? "all" : "safe");
   const report: SourceReport = (source, r) => store.recordSource(source.id, source.name, r);
@@ -498,7 +511,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     const page = pageOf(req.query.page);
     try {
       if (sort !== "relevance") {
-        return await ranked(await browseByGenres(config, [], { query: q, sort, fetchImpl, onResult: report, scope, page, only }), sort);
+        return withoutMarked(await ranked(await browseByGenres(config, [], { query: q, sort, fetchImpl, onResult: report, scope, page, only }), sort), scope !== "safe");
       }
       // With 18+ mode locked, titles you marked not 18+ on 18+ sources still turn up.
       const safe = scope === "safe" ? store.safeMarkedKeys() : new Set<string>();
@@ -506,14 +519,15 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
         searchAll(config, q, { fetchImpl, onResult: report, scope, page, only }),
         safe.size > 0 ? searchAll(config, q, { fetchImpl, scope: "adult", page, only }).catch(() => null) : Promise.resolve(null),
       ]);
-      if (!extra) return res;
+      // Titles you marked 18+ on an ordinary source stay out of results while locked, like everywhere else.
+      if (!extra) return withoutMarked(res, scope !== "safe");
       const groups = [...res.groups];
       for (const g of extra.groups.filter((x) => safe.has(x.key))) {
         const have = groups.find((x) => x.key === g.key);
         if (have) have.hits.push(...g.hits);
         else groups.push(g);
       }
-      return { ...res, groups: rankByQuery(groups, q) };
+      return withoutMarked({ ...res, groups: rankByQuery(groups, q) }, scope !== "safe");
     } catch (err) {
       req.log.error(err);
       return reply.code(502).send({ error: "The source engine isn't answering." });
@@ -1427,6 +1441,12 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     const classified = store.seriesAdult(groups.flatMap((g) => g.hits.map((h) => h.mangaId)));
     const out = new Map<string, "explicit" | "clean" | null>();
     for (const g of groups) {
+      // Your own mark on the title wins over MangaBaka's rating and the source.
+      const marks = [g.title, ...g.hits.map((h) => h.title)].map((t) => store.adultMark(t));
+      if (marks.includes(true) || marks.includes(false)) {
+        out.set(g.key, marks.includes(true) ? "explicit" : "clean");
+        continue;
+      }
       const mb = (store.bakaLink(normalizeTitle(g.title))?.data as BakaSeries | null | undefined)?.contentRating ?? null;
       if (mb) {
         out.set(g.key, EXPLICIT.has(mb) ? "explicit" : "clean");
@@ -1953,7 +1973,8 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     mbBrowseCache.set(key, { at: Date.now(), value: run });
     run.catch(() => mbBrowseCache.delete(key));
     try {
-      return await run;
+      // Titles you marked 18+ stay off the ordinary page; the cached answer is filtered each time it's served.
+      return withoutMarked(await run, adult);
     } catch (err) {
       req.log.error(err);
       return reply.code(502).send({ error: "Couldn't reach MangaBaka." });
@@ -2018,6 +2039,8 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     const adultSource = await adultSourceOf(manga.sourceId);
     const mark = store.adultMark(manga.title);
     const adult = mark ?? adultSource;
+    // A series not seen before is judged here, once its source is known: 18+ while locked isn't shown.
+    if (adult && !gate.unlocked(req.headers.cookie)) throw new LockedError();
     if (live) {
       if (store.inLibrary(id)) {
         store.setChapterNumbers(id, chapters.map((c) => c.chapterNumber));
@@ -2072,6 +2095,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
       const [manga, chapters] = await Promise.all([detailsFor(id), chaptersFor(id)]);
       return await seriesPayload(req, id, manga, chapters, true);
     } catch (err) {
+      if (err instanceof LockedError) return reply.code(403).send({ error: "18+ mode is locked." });
       req.log.error(err);
       return reply.code(502).send({ error: "Couldn't load this series from the source.", detail: reasonOf(err) });
     }
@@ -2095,6 +2119,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
       const settled = cachedDetails ? await Promise.race([cachedDetails.value, new Promise<null>((r) => setTimeout(() => r(null), 0))]).catch(() => null) : null;
       return await seriesPayload(req, id, settled ?? stored.details, chapters, false);
     } catch (err) {
+      if (err instanceof LockedError) return reply.code(403).send({ error: "18+ mode is locked." });
       req.log.warn(err, "no saved copy of this series");
       return reply.code(404).send({ error: "Nothing saved for this series yet." });
     }
@@ -2112,15 +2137,17 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
   /**
    * The queue at a glance while it's working: this run's chapters done and failed, the one downloading now with
    * its pages, the ones waiting in order, and a time-left guess from the last few chapters. Null when idle.
-   * 18+ rows are counted but not named while locked.
+   * While locked, 18+ chapters aren't counted or named at all.
    */
   function queueOverview(unlocked: boolean) {
-    const waitingAll = store.queuedDownloads();
-    const currentRow = store.downloads(true).find((d) => d.status === "downloading") ?? null;
-    const b = downloader.batch();
+    // Locked: 18+ chapters are left out entirely, not even counted.
+    const visible = (d: DownloadRow) => unlocked || !d.adult;
+    const waitingAll = store.queuedDownloads().filter(visible);
+    const currentRow = store.downloads(true).find((d) => d.status === "downloading" && visible(d)) ?? null;
+    const b = downloader.batch(unlocked);
     if (!currentRow && waitingAll.length === 0) return null;
     const left = waitingAll.length + (currentRow ? 1 : 0);
-    const name = (d: DownloadRow) => (d.adult && !unlocked ? null : { chapterId: d.chapterId, mangaId: d.mangaId, mangaTitle: displayTitle(d.mangaTitle), chapterName: d.chapterName, chapterNumber: d.chapterNumber });
+    const name = (d: DownloadRow) => ({ chapterId: d.chapterId, mangaId: d.mangaId, mangaTitle: displayTitle(d.mangaTitle), chapterName: d.chapterName, chapterNumber: d.chapterNumber });
     const p = currentRow ? downloader.progress(currentRow.chapterId) : null;
     const partOfCurrent = p?.total ? p.done / p.total : 0;
     return {
@@ -2129,8 +2156,8 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
       total: (b?.done ?? 0) + (b?.failed ?? 0) + left,
       waitingCount: waitingAll.length,
       series: new Set([...waitingAll, ...(currentRow ? [currentRow] : [])].map((d) => d.mangaId)).size,
-      current: currentRow ? { ...(name(currentRow) ?? { chapterId: currentRow.chapterId, mangaId: null, mangaTitle: null, chapterName: null, chapterNumber: null }), progress: p } : null,
-      waiting: waitingAll.flatMap((d) => (name(d) ? [name(d)!] : [])).slice(0, 50),
+      current: currentRow ? { ...name(currentRow), progress: p } : null,
+      waiting: waitingAll.map(name).slice(0, 50),
       etaMs: b?.avgChapterMs ? Math.round(b.avgChapterMs * (left - partOfCurrent)) : null,
     };
   }
@@ -2191,6 +2218,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     const chapter = Number(req.params.chapter);
     const page = Number(req.params.page);
     const row = Number.isInteger(chapter) ? store.getDownload(chapter) : null;
+    if (row?.adult && !gate.unlocked(req.headers.cookie)) return reply.code(403).send({ error: "18+ mode is locked." });
     const file = row?.status === "done" && Number.isInteger(page) ? downloader.pageFile(row.mangaId, chapter, page) : null;
     if (!file) return reply.code(404).send({ error: "Page not saved." });
     return reply.header("content-type", mimeForFile(file)).header("cache-control", "public, max-age=604800, immutable").send(createReadStream(file));
@@ -2200,6 +2228,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id < 0) return reply.code(400).send({ error: "Bad id." });
     const saved = store.getDownload(id);
+    if (saved?.adult && !gate.unlocked(req.headers.cookie)) return reply.code(403).send({ error: "18+ mode is locked." });
     if (saved?.status === "done" && saved.pages > 0) {
       return { pages: Array.from({ length: saved.pages }, (_, i) => `/api/dl/${id}/${i}`), downloaded: true };
     }

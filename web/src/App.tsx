@@ -567,7 +567,7 @@ export function App() {
             {page === "discover" && <Discover params={route.params} scopeTag={scopeTag} />}
             {page === "discover-18" && <Discover adult params={route.params} scopeTag={scopeTag} />}
             {page === "library" && <Library key={scopeTag} />}
-            {page === "downloads" && <Downloads key={scopeTag} />}
+            {page === "downloads" && <Downloads key={scopeTag} adultOn={adult.unlocked} />}
             {page === "updates" && <Updates key={scopeTag} />}
             {page === "history" && <History key={scopeTag} />}
             {page === "liked" && <Liked key={scopeTag} adultOn={adult.unlocked} />}

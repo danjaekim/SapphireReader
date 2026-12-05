@@ -230,6 +230,16 @@ Schema changes are made in the `Store` constructor with `CREATE TABLE IF NOT EXI
   relying-party id and refuses plain http (`PUBLIC_URL` is not checked: it's often still the LAN address), so use the Tailscale
   https address (a passkey made on one address doesn't work on another). Challenges last 5 minutes, one use.
   Not covered: locking the whole app (still the open app-password question).
+- **Leak audit (Dec 5)**: while locked, every listing route (library, history, likes, updates, offers,
+  downloads, not-interested, categories, counts) drops 18+ rows (`adult` column). Direct-id routes
+  (`/api/manga/:id*`, `/api/read/:id*`, chapter pages, `/api/dl/...`) return 403 "18+ mode is locked." when
+  `store.knownAdult(id)` (series_adult, then adult-flagged library/series_meta/likes/not_interested rows)
+  or the stored download is 18+ (`onRequest` hook, `LockedError` in `seriesPayload`). The NAS queue overview
+  and its counts exclude 18+ chapters (`queueOverview`, `Downloader.batch(withAdult)`). Search, Similar and
+  MangaBaka browse drop titles marked 18+ (`withoutMarked`); `groupRatings` trusts your own mark first. The
+  "On this device" list on Downloads only shows chapters saved as not 18+ while locked. The Reader and
+  series page show an "18+ mode is locked." screen on a 403. Covered by `adultleak.test.ts`. Known gap:
+  `/api/sources` still lists 18+ source names (the Sources page hides them client-side).
 - **Mixed sources** (regular sources with some adult series): series are classified by
   `classifyAdult` (cached tags → AniList adult flag → source tags) and hidden while locked.
 - **Manual marks** per title (`adult_override`): "18+" moves a series to the 18+ side everywhere;
@@ -487,7 +497,7 @@ offline chapters use Cache Storage and the service worker, and only work over ht
   chapters, overall bar counting the current chapter's pages, time left from the last 5 chapters' average, Waiting /
   Series / Failed), the chapter downloading now with its page bar, and Up next in queue order (4 shown, "+ N more", Clear
   waiting → `DELETE /api/downloads/queue`). `queue` on `GET /api/downloads` (`queueOverview`); the batch (`Downloader.batch`,
-  memory only) runs from the queue leaving empty until it's empty again. 18+ queue rows are counted but not named while locked.
+  memory only) runs from the queue leaving empty until it's empty again. While locked, 18+ chapters aren't counted or named in it at all.
 
 **Offline mode on phones** (Dan, Nov 23, all four parts):
 - *Detection* (`connection.ts`): every API call goes through `apiFetch`; a failed connection, or a response
