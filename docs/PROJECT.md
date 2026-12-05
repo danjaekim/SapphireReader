@@ -312,7 +312,13 @@ chapter numbers). If one has a chapter past yours, it adds an Updates entry for 
 (`updates.elsewhere = 1`, tag "not on your source yet", Open goes to that listing) and pushes "Chapter N is
 out on X (not on Y yet)" once per new number (`elsewhere.<mangaId>` setting = highest announced). When your
 own source later gets that chapter it's a normal update but no second push. Series you're behind on aren't
-looked up elsewhere. An update row is "read" once that chapter number (or later) is in `read_numbers` for the series' title (any source), and "now on your source" once the library listing's latest chapter reaches it; the Updates page then shows it dimmed with "read" / "now on your source" instead of "not on your source yet", and the home page leaves read ones out (Dan, Nov 25). Separate from move offers (§5.7), which still search and ask before moving.
+looked up elsewhere. The Updates page and the home page's new chapters come from `updateFeed` (Dan, Dec 5): one row per library
+series (grouped by title key), at its newest chapter, with `unread` = how many you're behind. Your library's own
+source is shown when it has that chapter; another source only when yours is behind and no move offer covers it.
+A series drops off once you've read up to its newest chapter (`read_numbers`, any source). Open goes to the
+next chapter you haven't read (`openChapterId`, from the engine's saved chapter list, no site call), else the series.
+Move offers ("ahead"/"other-version") are dropped when read once your own source has caught up, and show your
+source's current latest. Separate from move offers (§5.7), which still search and ask before moving.
 
 ### 5.5 Recommendations
 

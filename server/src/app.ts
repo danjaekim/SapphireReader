@@ -683,8 +683,24 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     return scopeFor(req);
   };
 
+  /**
+   * Where an update's Open goes: the first chapter after the furthest you've read, from the engine's saved
+   * chapter list (no site call). Null when that list isn't saved yet; the page then opens the series.
+   */
+  async function nextUnreadId(mangaId: number, title: string): Promise<number | null> {
+    const chapters = await fetchStoredChapters(config, mangaId, fetchImpl).catch(() => [] as ChapterInfo[]);
+    const read = new Set(store.readChapterIds(mangaId));
+    const done = store.furthestRead(normalizeTitle(title)) ?? -Infinity;
+    const next = chapters
+      .filter((c) => c.chapterNumber >= 0 && c.chapterNumber > done && !read.has(c.id))
+      .sort((a, b) => a.chapterNumber - b.chapterNumber)[0];
+    return next?.id ?? null;
+  }
+  async function withOpen<T extends { mangaId: number; title: string }>(rows: T[]): Promise<(T & { openChapterId: number | null })[]> {
+    return Promise.all(rows.map(async (r) => ({ ...r, openChapterId: await nextUnreadId(r.mangaId, r.title) })));
+  }
   app.get("/api/updates", async (req) => ({
-    items: shown(store.updates({ includeAdult: gate.unlocked(req.headers.cookie) })),
+    items: shown(await withOpen(store.updateFeed({ includeAdult: gate.unlocked(req.headers.cookie) }))),
     lastCheckedAt: store.lastChecked(),
   }));
 
@@ -700,7 +716,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
       libraryCount: library.length,
       continueReading,
       // Updates you've since read (on any source) are done with, so they don't sit on the home page.
-      newChapters: shown(store.updates({ includeAdult: unlocked, caughtUpOnly: true, limit: 40 })).filter((u) => !u.read).slice(0, 8),
+      newChapters: shown(await withOpen(store.updateFeed({ includeAdult: unlocked, caughtUpOnly: true, limit: 8 }))),
       lastCheckedAt: store.lastChecked(),
       alertsOn: notify !== null,
     };

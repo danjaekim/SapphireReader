@@ -539,6 +539,10 @@ export interface UpdateRow {
   read?: boolean;
   /** Your library's listing of the series now has this chapter itself. */
   onYourSource?: boolean;
+  /** How many chapters you're behind on this series. */
+  unread?: number;
+  /** The chapter Open goes to (the next one you haven't read), or null to open the series. */
+  openChapterId?: number | null;
   detectedAt: string;
 }
 export const updatesFeed = () => getJson<{ items: UpdateRow[]; lastCheckedAt: string | null }>("/api/updates");

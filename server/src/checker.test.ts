@@ -163,3 +163,49 @@ describe("home and updates api", () => {
     expect((await app.inject({ url: "/api/updates" })).json().items.length).toBe(2);
   });
 });
+
+describe("the Updates page feed", () => {
+  const add = (store: Store, u: Partial<Parameters<Store["addUpdate"]>[0]> & { mangaId: number; latestNumber: number }) =>
+    store.addUpdate({ title: "Overgeared", sourceName: "Asura", adult: false, newCount: 1, caughtUp: true, ...u });
+  const lib = () => {
+    const store = new Store(":memory:");
+    store.addToLibrary({ mangaId: 1, sourceId: "s", sourceName: "Asura", title: "Overgeared" });
+    store.recordSeriesMeta(1, "Overgeared", "Asura", false);
+    store.setChapterNumbers(1, [348, 349, 350, 351]);
+    store.saveProgress(1, { chapterId: 348, chapterNumber: 348, chapterName: "348", pageIndex: 0, pageOffset: 0, finished: true });
+    return store;
+  };
+
+  it("shows one row per series at its newest chapter, with how many you're behind, from your own source", () => {
+    const store = lib();
+    add(store, { mangaId: 1, latestNumber: 350 });
+    add(store, { mangaId: 1, latestNumber: 351 });
+    add(store, { mangaId: 91, latestNumber: 351, sourceName: "Mangafreak", elsewhere: true });
+    const feed = store.updateFeed();
+    expect(feed).toHaveLength(1);
+    expect(feed[0]).toMatchObject({ mangaId: 1, sourceName: "Asura", latestNumber: 351, unread: 3, elsewhere: false });
+  });
+
+  it("drops a series once you've read up to its newest chapter", () => {
+    const store = lib();
+    add(store, { mangaId: 1, latestNumber: 351 });
+    store.saveProgress(1, { chapterId: 351, chapterNumber: 351, chapterName: "351", pageIndex: 0, pageOffset: 0, finished: true });
+    expect(store.updateFeed()).toEqual([]);
+  });
+
+  it("shows another source only when yours is behind and no move offer covers it", () => {
+    const store = lib();
+    add(store, { mangaId: 91, latestNumber: 352, sourceName: "MangaFire", elsewhere: true });
+    expect(store.updateFeed()[0]).toMatchObject({ mangaId: 91, elsewhere: true });
+    store.offerSwitch({ mangaId: 1, toMangaId: 91, toSourceId: "m", toSourceName: "MangaFire", toLatest: 352, fromLatest: 351 });
+    expect(store.updateFeed()).toEqual([]);
+  });
+
+  it("drops a move offer once your own source has caught up", () => {
+    const store = lib();
+    store.offerSwitch({ mangaId: 1, toMangaId: 91, toSourceId: "m", toSourceName: "MangaFire", toLatest: 352, fromLatest: 349 });
+    expect(store.switchOffers()[0]).toMatchObject({ fromLatest: 351 });
+    store.setChapterNumbers(1, [350, 351, 352]);
+    expect(store.switchOffers()).toEqual([]);
+  });
+});

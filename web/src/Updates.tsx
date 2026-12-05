@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { tidyTitle } from "./titles";
 import { toast, toastError } from "./toast";
 import { acceptSwitch, dismissSwitch, refreshLibrary, switchOffers, thumbnailUrl, updatesFeed, type SwitchOffer, type UpdateRow } from "./api";
-import { navigate, seriesHref } from "./route";
+import { navigate, readHref, seriesHref } from "./route";
 import { ago, chapterText } from "./util";
 
 /** New chapters found in your library, newest first. */
@@ -103,16 +103,15 @@ export function Updates() {
       {items && items.length === 0 && <p className="muted">Nothing new yet. Sapphire checks your library every few hours.</p>}
       <ul className="feed">
         {(items ?? []).map((u, i) => (
-          <li key={`${u.mangaId}-${i}`} className={u.read ? "feedRow isRead" : "feedRow"}>
+          <li key={`${u.mangaId}-${i}`} className="feedRow">
             <img src={thumbnailUrl(u.mangaId)} alt="" width={44} height={60} loading="lazy" />
             <div className="info">
               <a href={seriesHref(u.mangaId)} className="libTitle">{tidyTitle(u.title)}</a>
-              <span> · {chapterText(u.latestNumber)}{u.newCount > 1 ? ` (+${u.newCount})` : ""}</span>
+              <span> · {chapterText(u.latestNumber)}</span>
+              {(u.unread ?? 1) > 1 && <span className="tag caughtTag">{u.unread} unread</span>}
               <div className="muted small">
                 {u.sourceName ?? "source"} · {ago(u.detectedAt)}
-                {u.read ? (
-                  <span className="tag caughtTag">read</span>
-                ) : u.elsewhere && !u.onYourSource ? (
+                {u.elsewhere && !u.onYourSource ? (
                   <span className="tag caughtTag">not on your source yet</span>
                 ) : u.elsewhere ? (
                   <span className="tag caughtTag">now on your source</span>
@@ -121,7 +120,9 @@ export function Updates() {
                 )}
               </div>
             </div>
-            <a className="button small" href={seriesHref(u.mangaId)}>Open</a>
+            <a className="button small" href={u.openChapterId ? readHref(u.mangaId, u.openChapterId) : seriesHref(u.mangaId)} title={u.openChapterId ? "Opens the next chapter you haven't read" : undefined}>
+              Open
+            </a>
           </li>
         ))}
       </ul>

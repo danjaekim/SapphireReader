@@ -859,11 +859,23 @@ export class Store {
   switchOffers(includeAdult = false): (SwitchOffer & { title: string; fromSourceName: string | null; adult: boolean })[] {
     const rows = this.db
       .prepare(
-        `SELECT o.*, l.title, l.source_name, l.adult FROM switch_offers o JOIN library l ON l.manga_id = o.manga_id
+        `SELECT o.*, l.title, l.source_name, l.adult, l.chapter_numbers FROM switch_offers o JOIN library l ON l.manga_id = o.manga_id
          WHERE o.dismissed_latest IS NULL ${includeAdult ? "" : "AND l.adult = 0"} ORDER BY o.created_at DESC`,
       )
       .all() as Record<string, unknown>[];
-    return rows.map((r) => ({
+    // An offer to move somewhere further ahead is out of date once your own source has caught up (Dan, Dec 5:
+    // "Asura stops at 149" when it had 150): drop it, and say where your source is now, not when it was made.
+    const live: Record<string, unknown>[] = [];
+    for (const r of rows) {
+      const own = (JSON.parse((r.chapter_numbers as string) ?? "[]") as number[]).filter((n) => n >= 0);
+      const ownLatest = own.length ? Math.max(...own) : null;
+      if (ownLatest !== null && (r.kind ?? "ahead") !== "back" && ownLatest >= (r.to_latest as number)) {
+        this.clearSwitchOffer(r.manga_id as number);
+        continue;
+      }
+      live.push(ownLatest !== null ? { ...r, from_latest: ownLatest } : r);
+    }
+    return live.map((r) => ({
       mangaId: r.manga_id as number,
       toMangaId: r.to_manga_id as number,
       toSourceId: r.to_source_id as string,
@@ -1021,6 +1033,64 @@ export class Store {
         onYourSource: (mine.get(key) ?? -1) >= latest,
       };
     });
+  }
+
+  /** The furthest chapter number you've finished of a series (any source), or null. */
+  furthestRead(titleKey: string): number | null {
+    const r = this.db.prepare("SELECT MAX(chapter_number) AS n FROM read_numbers WHERE title_key = ?").get(titleKey) as { n: number | null } | undefined;
+    return r?.n ?? null;
+  }
+
+  /**
+   * The Updates page: one row per library series with chapters you haven't read (Dan, Dec 5). It shows your
+   * library's own source when that has the newest chapter, and another source only when yours is behind and
+   * no "Move to …?" offer already covers it. Rows you've read up to are gone; `unread` says how many you're behind.
+   */
+  updateFeed(opts: { includeAdult?: boolean; caughtUpOnly?: boolean; limit?: number } = {}): (UpdateRow & { unread: number })[] {
+    const { includeAdult = false, caughtUpOnly = false, limit = 100 } = opts;
+    const rows = this.updates({ includeAdult, limit: 500 });
+    const lib = new Map<string, LibraryItem>();
+    for (const l of this.library(includeAdult)) {
+      const k = normalizeTitle(l.title);
+      if (k && !lib.has(k)) lib.set(k, l);
+    }
+    const offered = new Set(this.switchOffers(includeAdult).map((o) => o.mangaId));
+    const groups = new Map<string, UpdateRow[]>();
+    for (const r of rows) {
+      const k = normalizeTitle(r.title);
+      if (!k) continue;
+      groups.set(k, [...(groups.get(k) ?? []), r]);
+    }
+    const out: (UpdateRow & { unread: number })[] = [];
+    for (const [k, list] of groups) {
+      const mine = lib.get(k);
+      if (!mine) continue;
+      const latest = Math.max(...list.map((r) => r.latestNumber));
+      const read = this.furthestRead(k) ?? -Infinity;
+      if (read >= latest) continue;
+      const newest = list.reduce((a, b) => (b.detectedAt > a.detectedAt ? b : a));
+      const caughtUp = list.some((r) => r.caughtUp);
+      if (caughtUpOnly && !caughtUp) continue;
+      if (mine.latestNumber !== null && mine.latestNumber >= latest) {
+        out.push({
+          ...newest,
+          mangaId: mine.mangaId,
+          title: mine.title,
+          sourceName: mine.sourceName,
+          latestNumber: latest,
+          elsewhere: false,
+          caughtUp,
+          unread: Math.max(1, mine.unread ?? 1),
+        });
+        continue;
+      }
+      // Your source is behind: the "Move to …?" card says it, so no second row.
+      if (offered.has(mine.mangaId)) continue;
+      const ahead = list.filter((r) => r.latestNumber === latest).reduce((a, b) => (b.detectedAt > a.detectedAt ? b : a));
+      const ownLatest = mine.latestNumber ?? -Infinity;
+      out.push({ ...ahead, latestNumber: latest, elsewhere: true, caughtUp, unread: Math.max(1, (mine.unread ?? 0) + (ahead.newCount || 1)), onYourSource: ownLatest >= latest });
+    }
+    return out.sort((a, b) => b.detectedAt.localeCompare(a.detectedAt)).slice(0, limit);
   }
 
   /** When the library was last checked for new chapters. */

@@ -11,10 +11,10 @@ function UpdateRowView({ u }: { u: UpdateRow }) {
       <img src={thumbnailUrl(u.mangaId)} alt="" width={44} height={60} loading="lazy" />
       <div className="info">
         <a href={seriesHref(u.mangaId)} className="libTitle">{tidyTitle(u.title)}</a>
-        <span> · {chapterText(u.latestNumber)}{u.newCount > 1 ? ` (+${u.newCount})` : ""}</span>
+        <span> · {chapterText(u.latestNumber)}{(u.unread ?? 1) > 1 ? ` (${u.unread} unread)` : ""}</span>
         <div className="muted small">{u.sourceName ?? "source"} · {ago(u.detectedAt)}</div>
       </div>
-      <a className="button small" href={seriesHref(u.mangaId)}>Read</a>
+      <a className="button small" href={u.openChapterId ? readHref(u.mangaId, u.openChapterId) : seriesHref(u.mangaId)}>Read</a>
     </li>
   );
 }
