@@ -49,7 +49,14 @@ self.addEventListener("fetch", (event) => {
 
   // Page images: a saved copy first (saves data), the network otherwise.
   if (/^\/api\/(read|dl)\//.test(url.pathname) || /\/thumbnail$/.test(url.pathname)) {
-    event.respondWith(caches.match(req, { cacheName: OFFLINE }).then((hit) => hit || fetch(req)));
+    // Covers are asked for with ?v=<n> after a cover change; the saved copy has none, so match without it.
+    const thumb = /\/thumbnail$/.test(url.pathname);
+    event.respondWith(
+      caches
+        .match(req, { cacheName: OFFLINE })
+        .then((hit) => hit || fetch(req))
+        .catch(() => (thumb ? caches.match(req, { cacheName: OFFLINE, ignoreSearch: true }).then((hit) => hit || Response.error()) : Response.error())),
+    );
     return;
   }
 

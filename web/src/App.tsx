@@ -547,14 +547,15 @@ export function App() {
           Offline: the NAS can't be reached. Showing what's saved on this device.
         </div>
       )}
-      <main className={`content ${wide && !offline ? "" : "narrow"} ${route.name === "series" && !offline ? "withBackdrop" : ""}`}>
-        {offline && page !== "downloads" ? (
+      <main className={`content ${wide && (!offline || route.name === "series") ? "" : "narrow"} ${route.name === "series" ? "withBackdrop" : ""}`}>
+        {route.name === "series" ? (
+          // Offline too: the same series page, from the copy saved with its chapters (on-device chapters only).
+          <SeriesPage mangaId={route.mangaId} adultUnlocked={adult.unlocked} />
+        ) : offline && page !== "downloads" ? (
           <>
-            <h2>{route.name === "series" ? "Saved on this device" : "On this device"}</h2>
-            <OfflineHome adult={adult.unlocked} mangaId={route.name === "series" ? route.mangaId : undefined} />
+            <h2>On this device</h2>
+            <OfflineHome adult={adult.unlocked} />
           </>
-        ) : route.name === "series" ? (
-          <SeriesPage mangaId={route.mangaId} />
         ) : (
           <>
             {page !== "home" && <h2>{TITLES[page!]}</h2>}

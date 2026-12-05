@@ -463,8 +463,15 @@ offline chapters use Cache Storage and the service worker, and only work over ht
   the service worker answered from its cache (it adds `x-sapphire-offline: 1`), marks the app offline.
   `/api/health` is pinged every 15 s while offline (and on the browser's `online` event or the app
   becoming visible) to come back.
-- On a series page while offline, `OfflineHome` lists only that series' saved chapters (with a "See everything saved on
-  this device" link to Library); going Back from the reader lands on the series page, not the library (Dec 5).
+- *Series page offline* (Dan, Dec 5): the normal `SeriesPage`, built from the `/api/manga/:id` copy saved with each
+  chapter (the service worker answers it from Cache Storage). Same layout, cover, info, description and tags; the
+  chapter list ("On this device") holds only chapters saved here (any saved chapter missing from that copy is added from
+  its index entry), read state merges `readHere()`, and the main button is the first saved chapter not read
+  ("All read ✓" when none). Left out offline: Library/Like/Manage, NAS download and Save-to-phone buttons, chapter
+  selection, mark read, Also on, Similar and merge prompts; each row has ✕ (remove from this device) instead. It
+  reloads when the NAS comes back. With no saved copy, nothing of the series on this device, or an 18+ series while
+  locked, it falls back to `OfflineHome` filtered to that series. Thumbnails asked for with `?v=` fall back to the
+  saved copy without it. Going Back from the reader lands on the series page, not the library (Dec 5).
 - *Opening the app with no connection* (Dan, Dec 5: a blank page and iOS's "Turn off Airplane Mode" when the app was
   launched while already offline): the service worker precaches the page and its built files when it installs
   or updates (`precacheShell`), and a failed page load falls back to that copy, so the app and its offline
@@ -474,7 +481,7 @@ offline chapters use Cache Storage and the service worker, and only work over ht
   waiting for a request to a missing or slow connection to fail. Other API calls stay network-first. The reader's chapter loading screen is a
   fixed full-screen black overlay (`.readerLoading`) with the cat centred, not a block at the top of the page.
 - *Offline home* (`OfflineHome` in `offline.tsx`): while offline, an amber bar shows and every page except
-  Downloads (and series pages, filtered to that series) shows what's saved on this device, grouped by series,
+  Downloads and series pages (see above) shows what's saved on this device, grouped by series,
   with "Read Chapter N" for the first one not read here. 18+ series are listed only if 18+ mode was on;
   saves from before offline mode are back-filled with the 18+ flag and chapter number when online.
 - *Progress while offline*: `saveProgress` queues saves in localStorage (`sapphire.pending`: the latest

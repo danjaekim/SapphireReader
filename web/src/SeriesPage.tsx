@@ -1,12 +1,13 @@
 import { Loading } from "./Loading";
 import { toast, toastError } from "./toast";
-import { offlineSupported, saveManyOffline, useOfflineChapters } from "./offline";
+import { numberOf, offlineSupported, removeOffline, saveManyOffline, useOfflineChapters, OfflineHome } from "./offline";
+import { readHere, useOffline } from "./connection";
 import { tidyTitle } from "./titles";
 import { CompareSheet, type CompareSide } from "./Merges";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { dismissMerge, type SameSeries, addToLibrary, mangaBaka, setMangaBaka, autoMangaBaka, searchMangaBaka, type BakaInfo, type BakaHit, alternatives, favoriteTags, setFavoriteTags, setLiked, setAdultMark, mergeTitle, unmergeTitle, setDisplay, setVersion, setPreferredVersion, VERSION_PRESETS, mergePreviews, rawThumbnailUrl, type DisplayChoice, coversChanged, type MergedName, search as searchSources, chapterPages, categories as loadCategories, markChapters, setSeriesCategories, type Category, removeFromLibrary, series, seriesSaved, setPrimaryTags, similar, type SimilarResult, thumbnailUrl, type Alternative, type ChapterInfo, type SeriesData, type SeriesGroup } from "./api";
-import { genreHref, goBack, mbTagHref, readHref, searchHref } from "./route";
+import { genreHref, goBack, mbTagHref, pageHref, readHref, searchHref } from "./route";
 import { TrackerLinkCard } from "./Trackers";
 import { useSeriesDownloads } from "./useDownloads";
 import { resetHiddenCache, useRating } from "./shared";
@@ -228,8 +229,24 @@ function ChapterSkeleton({ rows }: { rows: number }) {
   );
 }
 
-export function SeriesPage({ mangaId }: { mangaId: number }) {
-  const [data, setData] = useState<SeriesData | null>(null);
+export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number; adultUnlocked?: boolean }) {
+  const [rawData, setData] = useState<SeriesData | null>(null);
+  // Offline (NAS out of reach): the same page from the copy saved with each chapter, listing only the
+  // chapters on this device, with what was read here added in. Online-only parts are left out below.
+  const offline = useOffline();
+  const deviceSaved = useOfflineChapters();
+  const data = useMemo<SeriesData | null>(() => {
+    if (!offline || !rawData) return rawData;
+    const saved = (deviceSaved ?? []).filter((c) => c.mangaId === mangaId);
+    const ids = new Set(saved.map((c) => c.chapterId));
+    const known = rawData.chapters.filter((c) => ids.has(c.id));
+    // A chapter saved before the copy we have (or under another listing's snapshot) still shows.
+    const extra = saved
+      .filter((c) => !known.some((k) => k.id === c.chapterId))
+      .map((c) => ({ id: c.chapterId, name: c.chapter, chapterNumber: numberOf(c), uploadDate: null, scanlator: null }));
+    const chapters = [...known, ...extra].sort((a, b) => a.chapterNumber - b.chapterNumber);
+    return { ...rawData, chapters, readChapterIds: [...new Set([...rawData.readChapterIds, ...readHere()])] };
+  }, [offline, rawData, deviceSaved, mangaId]);
   const [error, setError] = useState<string | null>(null);
   const [errorDetail, setErrorDetail] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -359,8 +376,7 @@ export function SeriesPage({ mangaId }: { mangaId: number }) {
   // Listings Similar found that look like this same series: offered as a merge instead of a recommendation.
   const [sameSeries, setSameSeries] = useState<SameSeries[]>([]);
   const [comparing, setComparing] = useState<[CompareSide, CompareSide] | null>(null);
-  // Chapters saved on this phone for offline reading, and a running "save to phone".
-  const deviceSaved = useOfflineChapters();
+  // A running "save to phone".
   const [phoneSaving, setPhoneSaving] = useState<{ done: number; total: number } | null>(null);
   async function saveToPhone(ids: number[]) {
     if (ids.length === 0 || phoneSaving) return;
@@ -386,9 +402,9 @@ export function SeriesPage({ mangaId }: { mangaId: number }) {
   const [similarRun, setSimilarRun] = useState(0);
   useEffect(() => setSubsetTry(null), [mangaId]);
   useEffect(() => {
-    setSimilarGroups(null);
+    setSimilarGroups(offline ? [] : null);
     setSameSeries([]);
-    if (!loaded) return;
+    if (!loaded || offline) return;
     let cancelled = false;
     similar(mangaId, subsetTry ?? undefined).then(
       (r) => {
@@ -404,14 +420,15 @@ export function SeriesPage({ mangaId }: { mangaId: number }) {
     return () => {
       cancelled = true;
     };
-  }, [mangaId, loaded, subsetTry, similarRun]);
+  }, [mangaId, loaded, subsetTry, similarRun, offline]);
 
   // Bumped after a merge, so "Also on" looks again under every merged name.
   const [altRun, setAltRun] = useState(0);
   useEffect(() => {
     setOthers(null);
+    if (offline) return setOthers([]);
     alternatives(mangaId).then((r) => setOthers(r.alternatives), () => setOthers([]));
-  }, [mangaId, altRun]);
+  }, [mangaId, altRun, offline]);
 
   // Progressive load: the last answer this tab saw (instant when coming back from the reader), then the copy
   // the engine saved (fast), then the live answer from the source site, which replaces whatever is showing.
@@ -462,7 +479,7 @@ export function SeriesPage({ mangaId }: { mangaId: number }) {
     return () => {
       live = false;
     };
-  }, [mangaId, attempt]);
+  }, [mangaId, attempt, offline]);
 
   // Tab title (left plain for 18+ series, so they stay out of browser history).
   useEffect(() => {
@@ -624,8 +641,11 @@ export function SeriesPage({ mangaId }: { mangaId: number }) {
   // Finished the chapter you were on: point at the next one, or say you're caught up.
   const resumeDone = !!resume && readIds.has(resume.id);
   // (The next one you haven't read: chapters after your place may already be read, say on another source.)
-  const next = resume && resumeDone ? data!.chapters.slice(data!.chapters.indexOf(resume) + 1).find((c) => !readIds.has(c.id)) : undefined;
-  const caughtUp = resumeDone && !next;
+  // Offline the list is just what's on this device, so "next" is the first of those not read yet.
+  const next = offline
+    ? data?.chapters.find((c) => !readIds.has(c.id))
+    : resume && resumeDone ? data!.chapters.slice(data!.chapters.indexOf(resume) + 1).find((c) => !readIds.has(c.id)) : undefined;
+  const caughtUp = offline ? !!data && data.chapters.length > 0 && !next : resumeDone && !next;
 
   const hasBakaData = !!data;
   useEffect(() => {
@@ -719,6 +739,19 @@ export function SeriesPage({ mangaId }: { mangaId: number }) {
     ...about.stats.filter((st) => !isRating(st.label) && !/^rank$/i.test(st.label) && !(single && /^pages$/i.test(st.label))),
   ].slice(0, 3);
 
+  // Offline with no saved copy of this series, nothing of it on this device, or 18+ while locked: the plain
+  // on-device list for it instead (it says what's there, and links to everything saved here).
+  const savedHere = (deviceSaved ?? []).filter((c) => c.mangaId === mangaId);
+  if (offline && deviceSaved !== null && (error || savedHere.length === 0 || (!adultUnlocked && (data?.adult || savedHere.some((c) => c.adult !== false))))) {
+    return (
+      <>
+        <a className="back" href="#/" onClick={(e) => { e.preventDefault(); goBack(); }}>← Back</a>
+        <h2>Saved on this device</h2>
+        <OfflineHome adult={adultUnlocked} mangaId={mangaId} />
+      </>
+    );
+  }
+
   return (
     <section className="seriesPage">
       {data && (
@@ -737,7 +770,7 @@ export function SeriesPage({ mangaId }: { mangaId: number }) {
           <span className="pinTitle">{tidyTitle(data.manga.title)}</span>
           {data.chapters.length > 0 &&
             (caughtUp ? (
-              <span className="button small caughtUp">Caught up ✓</span>
+              <span className="button small caughtUp">{offline ? "All read ✓" : "Caught up ✓"}</span>
             ) : (
               <a className="button small" tabIndex={pinned ? 0 : -1} href={readHref(mangaId, (next ?? resume ?? data.chapters[0]).id)}>
                 {resume ? "Continue" : "Start reading"}
@@ -1083,12 +1116,14 @@ export function SeriesPage({ mangaId }: { mangaId: number }) {
                 <div className="actions">
                   {data.chapters.length > 0 &&
                     (caughtUp ? (
-                      <span className="button caughtUp" title={`You've read up to ${chapterLabel(resume!)}, the newest chapter.`}>Caught up ✓</span>
+                      <span className="button caughtUp" title={offline || !resume ? "You've read every chapter saved on this device." : `You've read up to ${chapterLabel(resume)}, the newest chapter.`}>{offline ? "All read ✓" : "Caught up ✓"}</span>
                     ) : (
                       <a className="button" href={readHref(mangaId, (next ?? resume ?? data.chapters[0]).id)}>
                         {next ? `Next: ${chapterLabel(next)}` : resume ? `Continue ${chapterLabel(resume)}` : "Start reading"}
                       </a>
                     ))}
+                  {!offline && (
+                  <>
                   <button type="button" className="button secondary" onClick={toggleLibrary}>
                     {data.inLibrary ? "In library ✓" : "Add to library"}
                   </button>
@@ -1107,6 +1142,8 @@ export function SeriesPage({ mangaId }: { mangaId: number }) {
                     <span aria-hidden="true">⋯</span>
                     <span className="manageLabel"> Manage</span>
                   </button>
+                  </>
+                  )}
                 </div>
                 {data.inLibrary && shelves.length > 0 && (
                   <div className="chips shelfPick" aria-label="Shelves">
@@ -1147,13 +1184,13 @@ export function SeriesPage({ mangaId }: { mangaId: number }) {
               <div className="seriesChapters">
                 <div className="chapterHead">
                   <h3>
-                    Chapters{" "}
+                    {offline ? "On this device" : "Chapters"}{" "}
                     {data.chapters.length > 0 && (
                       <span className="muted small">
                         {data.chapters.filter((c) => !readIds.has(c.id)).length} unread of {data.chapters.length}
                       </span>
                     )}
-                    {refreshing && (
+                    {refreshing && !offline && (
                       <span className="checkingSource muted small" role="status">
                         <span className="miniSpin" aria-hidden="true" /> Checking {data.manga.sourceName ?? "the source"} for new chapters…
                       </span>
@@ -1221,6 +1258,11 @@ export function SeriesPage({ mangaId }: { mangaId: number }) {
                       <button type="button" className="iconBtn selClose" aria-label="Clear selection" title="Clear selection (Esc)" onClick={clearPicks}>✕</button>
                     </span>
                   </div>
+                ) : offline ? (
+                  <p className="muted small offlineNote">
+                    Only the chapters saved on this device are listed. Your place is kept here and sent to the NAS when it's back.{" "}
+                    <a href={pageHref("library")}>See everything saved on this device</a>
+                  </p>
                 ) : (
                   <div className="actions dlActions">
                     <button type="button" className="button small secondary" disabled={notSaved.length === 0} onClick={() => download(data.manga, notSaved)}>
@@ -1257,6 +1299,7 @@ export function SeriesPage({ mangaId }: { mangaId: number }) {
                     const on = selected.has(c.id);
                     return (
                       <li key={c.id} className={`${readIds.has(c.id) ? "read" : ""} ${on ? "picked" : ""}`}>
+                        {!offline && (
                         <button
                           type="button"
                           className="pick"
@@ -1267,6 +1310,7 @@ export function SeriesPage({ mangaId }: { mangaId: number }) {
                         >
                           <span aria-hidden="true">{on ? "✓" : ""}</span>
                         </button>
+                        )}
                         <a
                           href={readHref(mangaId, c.id)}
                           onClick={(e) => {
@@ -1279,9 +1323,13 @@ export function SeriesPage({ mangaId }: { mangaId: number }) {
                         >
                           <span>{chapterLabel(c)}</span>
                           {c.name && c.chapterNumber >= 0 && c.name !== chapterLabel(c) && <span className="muted chName"> {c.name}</span>}
-                          {onDevice.has(c.id) && <span className="chOffline" title="Saved on this device" aria-label="Saved on this device"> 📱</span>}
+                          {onDevice.has(c.id) && !offline && <span className="chOffline" title="Saved on this device" aria-label="Saved on this device"> 📱</span>}
                           <span className="muted date" title={c.uploadDate ? new Date(c.uploadDate).toLocaleDateString() : undefined}>{chapterDate(c.uploadDate)}</span>
                         </a>
+                        {offline ? (
+                          <button type="button" className="dlBtn" title="Remove from this device" aria-label="Remove from this device" onClick={() => void removeOffline(c.id)}>✕</button>
+                        ) : (
+                        <>
                         <button
                           type="button"
                           className="dlBtn"
@@ -1297,6 +1345,8 @@ export function SeriesPage({ mangaId }: { mangaId: number }) {
                           {readIds.has(c.id) ? "◉" : "○"}
                         </button>
                         <DownloadButton state={states[c.id]} onDownload={() => download(data.manga, [c])} />
+                        </>
+                        )}
                       </li>
                     );
                   })}
