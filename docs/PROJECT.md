@@ -457,6 +457,18 @@ source's current latest. Separate from move offers (§5.7), which still search a
 - Accepting moves the library entry, read chapters (by number), place and shelves. Declining hides
   the offer until that source gets even further ahead. Changing labels drops pending offers.
 
+### 5.7b Chapters listed twice (Dan, Dec 5)
+
+Some sources list a chapter more than once: MangaFire has an official copy (scanlator `official`, its blue check)
+and a fan translation (no scanlator) of the same number. By default the series page and reader show one copy per
+chapter number, official first (`applyCopies` in `web/src/copies.ts`; server twin `oneCopyEach` in
+`server/src/copies.ts` for auto-download and Updates' Open). A "Copies:" chip row (Official / Not official or the
+group names / All copies) appears above the chapter list when a series has duplicates; the pick is saved per listing
+(setting `chapter_copies.<mangaId>`, `PUT /api/manga/:id/chapter-copies`, `copyPref` on the series answer). A
+chapter read under the hidden copy counts as read, and your place moves to the shown copy. The MangaFire extension
+has its own "merge chapters" preference (off by default) that would do this in the engine; Sapphire does it itself so
+it works for any source and can be switched per series.
+
 ### 5.8 Downloads and offline
 
 NAS downloads (one chapter at a time) read without the source; covers are saved too. On-device

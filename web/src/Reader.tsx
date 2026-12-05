@@ -1,8 +1,9 @@
 import { Loading } from "./Loading";
 import { tidyTitle } from "./titles";
-import { useEffect, useRef, useState, type MouseEvent, type TouchEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type TouchEvent } from "react";
 import { chapterPages, saveProgress, series, setLiked, setReaderPrefs, type PrefsScope, type ReaderPrefs, type SeriesData } from "./api";
 import { DownloadButton } from "./SeriesPage";
+import { applyCopies } from "./copies";
 import { backTo, readHref, replaceHash, seriesHref } from "./route";
 import { useSeriesDownloads } from "./useDownloads";
 import { OfflineButton, autoRemoveOn, removeOffline, useOfflineChapters } from "./offline";
@@ -18,7 +19,13 @@ const chapterText = (c: { chapterNumber: number; name: string }) =>
  */
 export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: number; chapterId: number; startPage?: number; onMenu: () => void }) {
   const [chrome, setChrome] = useState(false);
-  const [data, setData] = useState<SeriesData | null>(null);
+  const [rawData, setData] = useState<SeriesData | null>(null);
+  // Same copy choice as the series page; a hidden copy opened directly still reads with the full list.
+  const data = useMemo(() => {
+    if (!rawData) return null;
+    const one = applyCopies(rawData);
+    return one.chapters.some((c) => c.id === chapterId) ? one : rawData;
+  }, [rawData, chapterId]);
   const [pages, setPages] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [current, setCurrent] = useState(0);
@@ -309,7 +316,7 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
               onClick={(e) => {
                 e.stopPropagation();
                 const on = !data.liked;
-                setData({ ...data, liked: on });
+                setData((d) => (d ? { ...d, liked: on } : d));
                 setLiked(mangaId, on).then(forgetForYou, () => setData((d) => (d ? { ...d, liked: !on } : d)));
               }}
             >

@@ -9,6 +9,7 @@ import fastifyStatic from "@fastify/static";
 import type { Config } from "./config.js";
 import { checkEngine, engineFile, engineQuery } from "./engine.js";
 import { AdultGate, clearedCookie, sessionCookie } from "./adult.js";
+import { oneCopyEach } from "./copies.js";
 import { changelog, clearUpdateCache, requestUpdate, updateInfo } from "./updater.js";
 import { rankByAnilist, ratingsFor, type RatingMeta } from "./ratings.js";
 import { parseDescription } from "./description.js";
@@ -303,6 +304,16 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
   function primaryTagsOf(title: string): string[] {
     return tagSetting(primaryKey(title));
   }
+  // Which copy of a chapter listed twice (official / fan translation) a series shows: a group, "all", or null (official first).
+  app.put<{ Params: { id: string }; Body: { pref?: unknown } }>("/api/manga/:id/chapter-copies", async (req, reply) => {
+    const id = Number(req.params.id);
+    const pref = req.body?.pref;
+    if (!Number.isInteger(id) || id < 0 || (pref !== null && (typeof pref !== "string" || pref.length > 100))) return reply.code(400).send({ error: "pref is a group name, all, or null." });
+    if (pref === null) store.deleteSetting(`chapter_copies.${id}`);
+    else store.setSetting(`chapter_copies.${id}`, pref.trim().toLowerCase());
+    return { ok: true, pref };
+  });
+
   app.put<{ Params: { id: string }; Body: { tags?: unknown } }>("/api/manga/:id/primary-tags", async (req, reply) => {
     const id = Number(req.params.id);
     const raw = req.body?.tags;
@@ -698,7 +709,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
    * chapter list (no site call). Null when that list isn't saved yet; the page then opens the series.
    */
   async function nextUnreadId(mangaId: number, title: string): Promise<number | null> {
-    const chapters = await fetchStoredChapters(config, mangaId, fetchImpl).catch(() => [] as ChapterInfo[]);
+    const chapters = oneCopyEach(await fetchStoredChapters(config, mangaId, fetchImpl).catch(() => [] as ChapterInfo[]), store.getSetting(`chapter_copies.${mangaId}`));
     const read = new Set(store.readChapterIds(mangaId));
     const done = store.furthestRead(normalizeTitle(title)) ?? -Infinity;
     const next = chapters
@@ -2049,6 +2060,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
       readChapterIds: store.readChapterIds(id),
       categories: store.seriesCategories(id),
       primaryTags: primaryTagsOf(manga.title),
+      copyPref: store.getSetting(`chapter_copies.${id}`),
       ...(live ? {} : { saved: true }),
     };
   }
@@ -2351,12 +2363,16 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     if (n === 0) return 0;
     const item = store.library(true).find((i) => i.mangaId === mangaId);
     if (!item?.progress) return 0;
-    const chapters = await chaptersFor(mangaId);
+    const all = await chaptersFor(mangaId);
     const read = new Set(store.readChapterIds(mangaId));
-    const at = chapters.findIndex((c) => c.id === item.progress!.chapterId);
+    // One copy per chapter (official first); a number read under another copy counts as read.
+    const chapters = oneCopyEach(all, store.getSetting(`chapter_copies.${mangaId}`));
+    const readNumbers = new Set(all.filter((c) => read.has(c.id)).map((c) => c.chapterNumber));
+    const placeNumber = item.progress.chapterNumber;
+    const at = chapters.findIndex((c) => c.id === item.progress!.chapterId || (c.chapterNumber >= 0 && c.chapterNumber === placeNumber));
     const ahead = chapters
       .slice(Math.max(0, at))
-      .filter((c) => !read.has(c.id))
+      .filter((c) => !read.has(c.id) && !(c.chapterNumber >= 0 && readNumbers.has(c.chapterNumber)))
       .slice(0, n)
       .filter((c) => !store.getDownload(c.id) || store.getDownload(c.id)!.status === "failed");
     if (ahead.length === 0) return 0;

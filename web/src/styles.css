@@ -1157,3 +1157,4 @@ a.bakaTag:hover { border-color: var(--accent); }
 .seriesDlProgress { margin: 8px 0 0; }
 .extRow .dlProgress { flex: 1; max-width: 260px; }
 .dlState.count { font-size: 12px; font-variant-numeric: tabular-nums; }
+.copyChips { align-items: center; margin: 8px 0 0; }

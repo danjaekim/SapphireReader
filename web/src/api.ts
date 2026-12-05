@@ -131,6 +131,8 @@ export interface SeriesData {
   saved?: boolean;
   /** Tags you picked as what this series is really about; Similar matches on them first. */
   primaryTags?: string[];
+  /** Which copy of a chapter listed more than once to show (a scanlator group, "all", or null for official first). */
+  copyPref?: string | null;
 }
 
 export interface LibraryItem {
@@ -346,6 +348,7 @@ export const rawThumbnailUrl = (mangaId: number) => `/api/manga/${mangaId}/thumb
 export const mergeTitle = (mangaId: number, title: string, otherId?: number) => send("POST", `/api/manga/${mangaId}/merge`, { title, mangaId: otherId }) as Promise<Merged>;
 export const setMainName = (mangaId: number, key: string) => send("PUT", `/api/manga/${mangaId}/merge/primary`, { key }) as Promise<Merged & { title: string }>;
 export const unmergeTitle = (mangaId: number, key: string) => send("DELETE", `/api/manga/${mangaId}/merge/${encodeURIComponent(key)}`) as Promise<Merged>;
+export const setCopyPref = (mangaId: number, pref: string | null) => send("PUT", `/api/manga/${mangaId}/chapter-copies`, { pref });
 export const setLiked = (mangaId: number, on: boolean) => send("PUT", `/api/manga/${mangaId}/like`, { on });
 export const setNotInterested = (mangaId: number, title: string, on: boolean, adult = false) =>
   send("PUT", `/api/manga/${mangaId}/not-interested`, { title, on, adult });

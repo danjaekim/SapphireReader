@@ -1,4 +1,5 @@
 import { Loading } from "./Loading";
+import { applyCopies, copyGroups, defaultCopy } from "./copies";
 import { ProgressBar, type PageProgress } from "./progress";
 import { toast, toastError } from "./toast";
 import { numberOf, offlineSupported, removeOffline, saveManyOffline, useOfflineChapters, OfflineHome } from "./offline";
@@ -7,7 +8,7 @@ import { tidyTitle } from "./titles";
 import { CompareSheet, type CompareSide } from "./Merges";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { dismissMerge, type SameSeries, addToLibrary, mangaBaka, setMangaBaka, autoMangaBaka, searchMangaBaka, type BakaInfo, type BakaHit, alternatives, favoriteTags, setFavoriteTags, setLiked, setAdultMark, mergeTitle, unmergeTitle, setDisplay, setVersion, setPreferredVersion, VERSION_PRESETS, mergePreviews, rawThumbnailUrl, type DisplayChoice, coversChanged, type MergedName, search as searchSources, chapterPages, categories as loadCategories, markChapters, setSeriesCategories, type Category, removeFromLibrary, series, seriesSaved, setPrimaryTags, similar, type SimilarResult, thumbnailUrl, type Alternative, type ChapterInfo, type SeriesData, type SeriesGroup } from "./api";
+import { dismissMerge, type SameSeries, addToLibrary, mangaBaka, setMangaBaka, autoMangaBaka, searchMangaBaka, type BakaInfo, type BakaHit, alternatives, favoriteTags, setFavoriteTags, setLiked, setAdultMark, mergeTitle, unmergeTitle, setCopyPref, setDisplay, setVersion, setPreferredVersion, VERSION_PRESETS, mergePreviews, rawThumbnailUrl, type DisplayChoice, coversChanged, type MergedName, search as searchSources, chapterPages, categories as loadCategories, markChapters, setSeriesCategories, type Category, removeFromLibrary, series, seriesSaved, setPrimaryTags, similar, type SimilarResult, thumbnailUrl, type Alternative, type ChapterInfo, type SeriesData, type SeriesGroup } from "./api";
 import { genreHref, goBack, mbTagHref, pageHref, readHref, searchHref } from "./route";
 import { TrackerLinkCard } from "./Trackers";
 import { useSeriesDownloads } from "./useDownloads";
@@ -240,8 +241,10 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
   // chapters on this device, with what was read here added in. Online-only parts are left out below.
   const offline = useOffline();
   const deviceSaved = useOfflineChapters();
+  // One copy per chapter number when the source lists some twice (official and fan translation).
   const data = useMemo<SeriesData | null>(() => {
-    if (!offline || !rawData) return rawData;
+    if (!rawData) return rawData;
+    if (!offline) return applyCopies(rawData);
     // Wait for the on-device list, so the page doesn't draw once without it and then again.
     if (deviceSaved === null) return null;
     const saved = (deviceSaved ?? []).filter((c) => c.mangaId === mangaId);
@@ -252,7 +255,7 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
       .filter((c) => !known.some((k) => k.id === c.chapterId))
       .map((c) => ({ id: c.chapterId, name: c.chapter, chapterNumber: numberOf(c), uploadDate: null, scanlator: null }));
     const chapters = [...known, ...extra].sort((a, b) => a.chapterNumber - b.chapterNumber);
-    return { ...rawData, chapters, readChapterIds: [...new Set([...rawData.readChapterIds, ...readHere()])] };
+    return applyCopies({ ...rawData, chapters, readChapterIds: [...new Set([...rawData.readChapterIds, ...readHere()])] });
   }, [offline, rawData, deviceSaved, mangaId]);
   const [error, setError] = useState<string | null>(null);
   const [errorDetail, setErrorDetail] = useState<string | null>(null);
@@ -298,7 +301,7 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
       toastError("Pick at most 8 primary tags.");
       return;
     }
-    setData({ ...data, primaryTags: next });
+    setData((d) => (d ? { ...d, primaryTags: next } : d));
     setPrimaryTags(mangaId, next).then(
       (r) => {
         setData((d) => (d ? { ...d, primaryTags: r.tags } : d));
@@ -505,10 +508,10 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
 
   async function mark(chapterIds: number[], read: boolean) {
     if (!data) return;
-    const before = data;
+    const before = rawData;
     const ids = new Set(data.readChapterIds);
     for (const id of chapterIds) (read ? ids.add(id) : ids.delete(id));
-    setData({ ...data, readChapterIds: [...ids] });
+    setData((d) => (d ? { ...d, readChapterIds: [...ids] } : d));
     try {
       const r = await markChapters(mangaId, chapterIds, read);
       setData((d) => (d ? { ...d, readChapterIds: r.readChapterIds, progress: r.progress } : d));
@@ -614,7 +617,7 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
   async function toggleLike() {
     if (!data) return;
     const next = !data.liked;
-    setData({ ...data, liked: next });
+    setData((d) => (d ? { ...d, liked: next } : d));
     try {
       await setLiked(mangaId, next);
       forgetForYou();
@@ -626,7 +629,7 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
   async function toggleLibrary() {
     if (!data) return;
     const next = !data.inLibrary;
-    setData({ ...data, inLibrary: next });
+    setData((d) => (d ? { ...d, inLibrary: next } : d));
     try {
       if (next) await addToLibrary(mangaId, data.manga.sourceId, data.manga.sourceName, data.manga.title);
       else await removeFromLibrary(mangaId);
@@ -636,6 +639,20 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
   }
 
   const readIds = new Set(data?.readChapterIds ?? []);
+  // Copies of the same chapter (official and not): which groups there are and which one is showing.
+  const copyChoices = rawData ? copyGroups(rawData.chapters) : [];
+  const copyShown = rawData ? (rawData.copyPref ?? defaultCopy(rawData.chapters)) : null;
+  async function pickCopy(key: string) {
+    if (!rawData) return;
+    const before = rawData.copyPref ?? null;
+    setData({ ...rawData, copyPref: key });
+    try {
+      await setCopyPref(mangaId, key);
+    } catch {
+      setData((d) => (d ? { ...d, copyPref: before } : d));
+      toastError("Couldn't save that choice. Try again.");
+    }
+  }
   const rawAbout = data?.about ?? { body: data?.manga.description ?? "", altTitles: [], stats: [] };
   // Some sites write their descriptions in Markdown; show **bold** and __bold__ as plain text.
   const about = { ...rawAbout, body: rawAbout.body.replace(/(\*\*|__)(.+?)\1/g, "$2") };
@@ -1174,8 +1191,8 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
                           aria-pressed={on}
                           onClick={() => {
                             const ids = on ? (data.categories ?? []).filter((x) => x !== c.id) : [...(data.categories ?? []), c.id];
-                            setData({ ...data, categories: ids });
-                            setSeriesCategories(mangaId, ids).catch(() => setData(data));
+                            setData((d) => (d ? { ...d, categories: ids } : d));
+                            setSeriesCategories(mangaId, ids).catch(() => setData(rawData));
                           }}
                         >
                           {on ? "✓ " : ""}{c.name}
@@ -1243,6 +1260,24 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
                     </button>
                   </div>
                 </div>
+                {copyChoices.length > 0 && !offline && (
+                  <div className="chips copyChips" role="radiogroup" aria-label="Which copy of each chapter to show">
+                    <span className="muted small">Copies:</span>
+                    {[...copyChoices, { key: "all", label: "All copies" }].map((g) => (
+                      <button
+                        key={g.key}
+                        type="button"
+                        role="radio"
+                        aria-checked={copyShown === g.key}
+                        className={`chip small ${copyShown === g.key ? "on" : ""}`}
+                        onClick={() => void pickCopy(g.key)}
+                        title={g.key === "all" ? "Show every copy of each chapter" : `One copy per chapter, ${g.label} first`}
+                      >
+                        {g.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {selected.size > 0 ? (
                   <div className="selBar" role="toolbar" aria-label="Selected chapters">
                     <strong>{selected.size} selected</strong>
