@@ -11,6 +11,7 @@ export function clearUpdateCache(): void {
   revisionCache.clear();
   builtCache.clear();
   commitCache = null;
+  changelogCache = null;
 }
 
 export interface UpdateInfo {
@@ -143,6 +144,42 @@ async function recentCommits(config: Config, fetchImpl: FetchLike): Promise<stri
   } catch {
     return commitCache?.shas ?? [];
   }
+}
+
+export interface ChangelogEntry {
+  /** Short commit: the version number shown in Settings. */
+  version: string;
+  /** When the change was made (ISO). */
+  at: string;
+  /** The commit's first line: a one-line, plain description of the change. */
+  summary: string;
+  /** Any further lines (details), trimmed of commit trailers. */
+  details: string[];
+}
+
+/** One version per commit on main, newest first, from the commit messages (the changelog). */
+let changelogCache: { at: number; entries: ChangelogEntry[] } | null = null;
+export async function changelog(config: Config, fetchImpl: FetchLike, limit = 60): Promise<ChangelogEntry[]> {
+  if (changelogCache && Date.now() - changelogCache.at < TTL_MS) return changelogCache.entries;
+  const res = await fetchImpl(`https://api.github.com/repos/${config.updateRepo}/commits?sha=main&per_page=${limit}`, {
+    headers: { ...GH_HEADERS, ...(config.updateGithubToken ? { authorization: `Bearer ${config.updateGithubToken}` } : {}) },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) {
+    if (changelogCache) return changelogCache.entries;
+    throw new Error(`GitHub answered ${res.status}`);
+  }
+  const raw = (await res.json()) as { sha: string; commit: { message: string; committer?: { date?: string }; author?: { date?: string } } }[];
+  const entries = raw.map((c) => {
+    const lines = c.commit.message.split("\n");
+    const details = lines
+      .slice(1)
+      .map((l) => l.trim())
+      .filter((l) => l && !/^(Co-Authored-By|Claude-Session|Signed-off-by):/i.test(l));
+    return { version: c.sha.slice(0, 7), at: c.commit.committer?.date ?? c.commit.author?.date ?? "", summary: lines[0].trim(), details };
+  });
+  changelogCache = { at: Date.now(), entries };
+  return entries;
 }
 
 /** Whether the newest commit's build is still running (so a newer image is coming) or failed. */

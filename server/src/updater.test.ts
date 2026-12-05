@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { loadConfig } from "./config.js";
-import { clearUpdateCache, requestUpdate, updateInfo } from "./updater.js";
+import { changelog, clearUpdateCache, requestUpdate, updateInfo } from "./updater.js";
 
 const config = { ...loadConfig({}), updateUrl: "http://watchtower:8080", updateToken: "tok" };
 
@@ -30,6 +30,20 @@ function fakeWorld(opts: { tags: Record<string, string>; commits?: string[]; run
 }
 
 describe("updater", () => {
+  it("builds the changelog from commit messages, dropping trailers", async () => {
+    const f = (async () =>
+      new Response(
+        JSON.stringify([
+          { sha: "abcdef1234", commit: { message: "Liked page\n\nTabs for 18+.\n\nCo-Authored-By: X <x@y>", committer: { date: "2026-12-05T19:00:00Z" } } },
+          { sha: "1111111999", commit: { message: "Fix padding", committer: { date: "2026-12-05T18:00:00Z" } } },
+        ]),
+      )) as unknown as typeof fetch;
+    expect(await changelog(config, f)).toEqual([
+      { version: "abcdef1", at: "2026-12-05T19:00:00Z", summary: "Liked page", details: ["Tabs for 18+."] },
+      { version: "1111111", at: "2026-12-05T18:00:00Z", summary: "Fix padding", details: [] },
+    ]);
+  });
+
   it("says an update is available when a newer image is published, and names it", async () => {
     const f = fakeWorld({ tags: { latest: "sha256:new", "sha-1111111": "sha256:old", "sha-abcdef1": "sha256:new" }, commits: ["abcdef1", "1111111"] });
     expect(await updateInfo(config, "1111111", f)).toMatchObject({ enabled: true, available: true, latest: "abcdef1", building: false, problem: null });

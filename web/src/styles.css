@@ -1129,3 +1129,15 @@ a.bakaTag:hover { border-color: var(--accent); }
 }
 .unlikeBtn:hover { background: rgba(0, 0, 0, 0.75); }
 .likedGrid .badge.score { top: auto; bottom: 6px; }
+
+/* Changelog sheet (Settings > Software update). */
+.changelogLink { padding: 0; margin: 0 0 4px; }
+.changelogBody { overflow-y: auto; flex: 1; padding-bottom: 20px; }
+.changelog { list-style: none; margin: 8px 0 0; padding: 0; }
+.changelog li { padding: 10px 0; border-top: 1px solid var(--line); }
+.changelog li:first-child { border-top: 0; }
+.changelog li p { margin: 4px 0 0; }
+.changelog li.new { border-left: 3px solid var(--accent); padding-left: 10px; }
+.changelog li.installed { background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 8px; padding-left: 10px; padding-right: 10px; }
+.changelogHead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.changelogHead code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }

@@ -127,10 +127,78 @@ function Version({ v, built }: { v: string | null | undefined; built?: string | 
   );
 }
 
+interface ChangelogEntry {
+  version: string;
+  at: string;
+  summary: string;
+  details: string[];
+}
+
+/** Every version (one per change), newest first: what's new since the installed one, then what you have. */
+function ChangelogSheet({ current, latest, onClose }: { current?: string; latest?: string | null; onClose: () => void }) {
+  const [entries, setEntries] = useState<ChangelogEntry[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    fetch("/api/changelog")
+      .then(async (r) => {
+        const b = (await r.json()) as { entries?: ChangelogEntry[]; error?: string };
+        if (!r.ok || !b.entries) throw new Error(b.error ?? "Couldn't load the changelog.");
+        setEntries(b.entries);
+      })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Couldn't load the changelog."));
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const at = entries && current ? entries.findIndex((e) => e.version === current) : -1;
+  const latestAt = entries && latest ? entries.findIndex((e) => e.version === latest) : -1;
+  const when = (iso: string) => (iso ? new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "");
+  return (
+    <div className="sheetBackdrop" onClick={onClose}>
+      <div className="sheet tall changelogSheet" role="dialog" aria-modal="true" aria-label="Changelog" onClick={(e) => e.stopPropagation()}>
+        <div className="sheetHandle" aria-hidden="true" />
+        <header className="filterSheetHead">
+          <h3>Changelog</h3>
+          <button type="button" className="iconBtn" aria-label="Close" onClick={onClose}>✕</button>
+        </header>
+        <div className="changelogBody">
+          {error && <p className="bad">{error}</p>}
+          {!entries && !error && <Loading label="Loading the changelog…" size="sm" />}
+          {entries && (
+            <ol className="changelog">
+              {entries.map((e, i) => {
+                const isNew = at > 0 && i < at;
+                return (
+                  <li key={e.version} className={`${isNew ? "new" : ""} ${i === at ? "installed" : ""}`}>
+                    <div className="changelogHead">
+                      <code>{e.version}</code>
+                      <span className="muted small">{when(e.at)}</span>
+                      {i === at && <span className="tag">Installed</span>}
+                      {i === latestAt && i !== at && <span className="tag">Latest</span>}
+                      {isNew && latestAt >= 0 && i < latestAt && <span className="tag muted">Not ready yet</span>}
+                      {isNew && !(latestAt >= 0 && i <= latestAt) && <span className="tag">New</span>}
+                    </div>
+                    <p>{e.summary}</p>
+                    {e.details.length > 0 && <p className="muted small">{e.details.join(" ")}</p>}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+          {entries && current && at < 0 && <p className="muted small">Your installed version ({current}) is older than the changes listed here.</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** The "Software update" card in Settings. */
 export function UpdateCard() {
   const u = useUpdate();
   const { info, checking, phase } = u;
+  const [logOpen, setLogOpen] = useState(false);
   const busy = phase === "starting" || phase === "updating";
   const building = info?.building === true;
   const available = info?.available === true;
@@ -144,6 +212,10 @@ export function UpdateCard() {
           {checking ? "Checking…" : "Check for updates"}
         </button>
       </div>
+      <button type="button" className="linkish changelogLink" onClick={() => setLogOpen(true)}>
+        {info?.available ? "What's new in the latest version" : "Changelog"}
+      </button>
+      {logOpen && <ChangelogSheet current={info?.current} latest={info?.latest} onClose={() => setLogOpen(false)} />}
 
       {busy ? (
         <>

@@ -9,7 +9,7 @@ import fastifyStatic from "@fastify/static";
 import type { Config } from "./config.js";
 import { checkEngine, engineFile, engineQuery } from "./engine.js";
 import { AdultGate, clearedCookie, sessionCookie } from "./adult.js";
-import { clearUpdateCache, requestUpdate, updateInfo } from "./updater.js";
+import { changelog, clearUpdateCache, requestUpdate, updateInfo } from "./updater.js";
 import { rankByAnilist, ratingsFor, type RatingMeta } from "./ratings.js";
 import { parseDescription } from "./description.js";
 import { canonKey, canonLabel } from "./genres.js";
@@ -171,6 +171,16 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
   app.get<{ Querystring: { refresh?: string } }>("/api/update", async (req) => {
     if (req.query.refresh === "1") clearUpdateCache();
     return { ...(await updateInfo(config, VERSION, fetchImpl ?? fetch)), current: VERSION };
+  });
+
+  // What changed in each version (one per commit on main), with the installed one marked.
+  app.get("/api/changelog", async (req, reply) => {
+    try {
+      return { current: VERSION, entries: await changelog(config, fetchImpl ?? fetch) };
+    } catch (err) {
+      req.log.warn(err);
+      return reply.code(502).send({ error: "Couldn't load the changelog from GitHub." });
+    }
   });
 
   // The engine (Suwayomi) has its own version and its own update button.
