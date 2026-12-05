@@ -157,6 +157,33 @@ export interface ChangelogEntry {
   details: string[];
 }
 
+/**
+ * A commit body as bullet points: "- " / "* " lines are items (wrapped lines join the item above); plain
+ * text is split into sentences. Trailers (Co-Authored-By and the like) are dropped.
+ */
+export function detailItems(body: string[]): string[] {
+  const items: string[] = [];
+  let open = false;
+  for (const raw of body) {
+    const l = raw.trim();
+    if (!l || /^(Co-Authored-By|Claude-Session|Signed-off-by):/i.test(l)) {
+      open = false;
+      continue;
+    }
+    const bullet = /^[-*•]\s+(.*)$/.exec(l);
+    if (bullet) {
+      items.push(bullet[1]);
+      open = true;
+    } else if (open) items[items.length - 1] += ` ${l}`;
+    else {
+      // Plain text: one item per sentence (a wrapped sentence carries on into the next line).
+      const prev = items.length > 0 && !/[.!?]$/.test(items[items.length - 1]) && !open ? items.pop()! + " " : "";
+      for (const sentence of (prev + l).split(/(?<=[.!?])\s+(?=[A-Z0-9"'(])/)) if (sentence) items.push(sentence);
+    }
+  }
+  return items;
+}
+
 /** One version per commit on main, newest first, from the commit messages (the changelog). */
 let changelogCache: { at: number; entries: ChangelogEntry[] } | null = null;
 export async function changelog(config: Config, fetchImpl: FetchLike, limit = 60): Promise<ChangelogEntry[]> {
@@ -172,10 +199,7 @@ export async function changelog(config: Config, fetchImpl: FetchLike, limit = 60
   const raw = (await res.json()) as { sha: string; commit: { message: string; committer?: { date?: string }; author?: { date?: string } } }[];
   const entries = raw.map((c) => {
     const lines = c.commit.message.split("\n");
-    const details = lines
-      .slice(1)
-      .map((l) => l.trim())
-      .filter((l) => l && !/^(Co-Authored-By|Claude-Session|Signed-off-by):/i.test(l));
+    const details = detailItems(lines.slice(1));
     return { version: c.sha.slice(0, 7), at: c.commit.committer?.date ?? c.commit.author?.date ?? "", summary: lines[0].trim(), details };
   });
   changelogCache = { at: Date.now(), entries };

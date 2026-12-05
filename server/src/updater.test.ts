@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { loadConfig } from "./config.js";
-import { changelog, clearUpdateCache, requestUpdate, updateInfo } from "./updater.js";
+import { changelog, clearUpdateCache, detailItems, requestUpdate, updateInfo } from "./updater.js";
 
 const config = { ...loadConfig({}), updateUrl: "http://watchtower:8080", updateToken: "tok" };
 
@@ -30,6 +30,14 @@ function fakeWorld(opts: { tags: Record<string, string>; commits?: string[]; run
 }
 
 describe("updater", () => {
+  it("turns a commit body into bullet points", () => {
+    expect(detailItems(["", "- First thing", "  wrapped on.", "* Second", "", "Co-Authored-By: X"])).toEqual(["First thing wrapped on.", "Second"]);
+    expect(detailItems(["", "Opens from Software update. Marks the installed and latest", "versions and what's new."])).toEqual([
+      "Opens from Software update.",
+      "Marks the installed and latest versions and what's new.",
+    ]);
+  });
+
   it("builds the changelog from commit messages, dropping trailers", async () => {
     const f = (async () =>
       new Response(

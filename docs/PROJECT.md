@@ -518,8 +518,8 @@ version), and the engine with the newest Suwayomi release. Installed and Latest 
 (Dan, Dec 5): CI bakes `APP_BUILT` (UTC build time) into the image next to `APP_VERSION`; for the latest image and
 older builds without it, the image config's `created` time is read from GHCR (`latestBuilt`, `currentBuilt` on `/api/update`).
 *Changelog* (Dan, Dec 5): each version is one commit on main, so the changelog is the commit messages
-(`GET /api/changelog` → `changelog()` in `updater.ts`: last 60 commits from GitHub, subject as the summary, body lines
-without trailers as details, cached 10 min). Software update has a Changelog link ("What's new in the latest version"
+(`GET /api/changelog` → `changelog()` in `updater.ts`: last 60 commits from GitHub, subject as the summary, body as bullet
+points (`detailItems`: `- ` lines, else one per sentence; trailers dropped) shown as a list, cached 10 min). Software update has a Changelog link ("What's new in the latest version"
 when one is available) opening a sheet: Installed and Latest tagged, versions newer than installed marked New, ones
 not yet built "Not ready yet". Commit subjects are therefore written as plain user-facing lines (CLAUDE.md). Update now asks Watchtower over its HTTP
 API; the engine updates only on request. The database is snapshotted daily (7 kept) and can be

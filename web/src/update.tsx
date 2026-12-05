@@ -181,7 +181,11 @@ function ChangelogSheet({ current, latest, onClose }: { current?: string; latest
                       {isNew && !(latestAt >= 0 && i <= latestAt) && <span className="tag">New</span>}
                     </div>
                     <p>{e.summary}</p>
-                    {e.details.length > 0 && <p className="muted small">{e.details.join(" ")}</p>}
+                    {e.details.length > 0 && (
+                      <ul className="changelogDetails muted small">
+                        {e.details.map((d, j) => <li key={j}>{d}</li>)}
+                      </ul>
+                    )}
                   </li>
                 );
               })}
