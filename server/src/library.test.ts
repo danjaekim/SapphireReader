@@ -147,6 +147,18 @@ describe("marking chapters by hand", () => {
     expect(liked[0].weight).toBe(4);
   });
 
+  it("lists liked series, newest first, with 18+ ones only when asked", () => {
+    const store = new Store(":memory:");
+    store.addToLibrary({ mangaId: 1, sourceId: "s", sourceName: "Asura", title: "Overgeared" });
+    store.setLiked(1, "Overgeared", false, true);
+    store.setLiked(2, "Spicy One", true, true);
+    expect(store.likes().map((l) => l.title)).toEqual(["Overgeared"]);
+    const all = store.likes(true);
+    expect(all.map((l) => [l.mangaId, l.adult, l.inLibrary]).sort()).toEqual([[1, false, true], [2, true, false]]);
+    expect(all.find((l) => l.mangaId === 1)?.sourceName).toBe("Asura");
+    expect(all.every((l) => l.progress === null)).toBe(true);
+  });
+
   it("counts chapters up to the furthest one you've finished as read, even when your saved place is behind it", () => {
     const store = new Store(":memory:");
     store.addToLibrary({ mangaId: 1, sourceId: "s", sourceName: "A", title: "Overgeared" });

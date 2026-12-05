@@ -2179,6 +2179,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     },
   );
 
+  app.get("/api/likes", async (req) => ({ items: shown(store.likes(gate.unlocked(req.headers.cookie))) }));
   app.get("/api/history", async (req) => ({ items: shown(store.history(gate.unlocked(req.headers.cookie))) }));
   app.delete<{ Params: { id: string } }>("/api/history/:id", async (req, reply) => {
     const id = Number(req.params.id);

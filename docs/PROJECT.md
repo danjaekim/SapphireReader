@@ -111,7 +111,7 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | `offlineLock.ts` | 18+ unlock with no NAS: local PIN hash, passkey ids, last known lock state. |
 | `connection.ts` | Online/offline state (`apiFetch`, `useOffline`), the offline progress queue and its flush. |
 | `api.ts` | Typed client for every endpoint, `thumbnailUrl` (with a cover version bump after merges). |
-| `Home.tsx`, `Search.tsx`, `SearchStart.tsx`, `Library.tsx`, `Discover.tsx`, `Updates.tsx`, `History.tsx`, `Downloads.tsx`, `Sources.tsx`, `SeriesPage.tsx`, `Reader.tsx`, `Trackers.tsx`, `AdultLock.tsx` (PIN pad, Face ID button and setup), `passkey.ts` (browser side of passkeys), `Merges.tsx` | The pages. `Merges.tsx` also exports `CompareSheet`, the side-by-side compare used before any suggested merge. |
+| `Home.tsx`, `Search.tsx`, `SearchStart.tsx`, `Library.tsx`, `Discover.tsx`, `Updates.tsx`, `History.tsx`, `Liked.tsx`, `Downloads.tsx`, `Sources.tsx`, `SeriesPage.tsx`, `Reader.tsx`, `Trackers.tsx`, `AdultLock.tsx` (PIN pad, Face ID button and setup), `passkey.ts` (browser side of passkeys), `Merges.tsx` | The pages. `Merges.tsx` also exports `CompareSheet`, the side-by-side compare used before any suggested merge. |
 | `Results.tsx` | The card grid used everywhere (lazy chapter lookups for near-screen cards, ratings badge, add-to-library, Not interested, Select mode). |
 | `FilterBar.tsx`, `SortSelect.tsx`, `genres.ts` | Sticky filter bar: tabs, genre sheet, source sheet, sort. |
 | `usePaged.ts` | Paged loading with an in-memory cache that restores lists and scroll on Back (`clearPagedCache`), one-page-ahead prefetch and background cover warming (`warmCovers`). |
@@ -184,6 +184,10 @@ Schema changes are made in the `Store` constructor with `CREATE TABLE IF NOT EXI
   with sort, source filter, Select mode to mark many series 18+ / not 18+ at once.
 - **Updates**: new chapters, "Check now", and move offers (see §5.7).
 - **History**: everything opened, filterable, removable.
+- **Liked** (nav, route `liked`, Dan Dec 5): every series you ♥'d, in the library or not, newest like first
+  (`GET /api/likes`, `store.likes`; 18+ ones only while unlocked). Tabs All / Not 18+ / 18+ appear only while 18+ mode
+  is on and something 18+ is liked. Title filter; ♥ on each cover unlikes (with Undo). Dan chose a page with tabs over
+  Library filters, since liked series needn't be in the library.
 - **Suggested merges** (nav, route `merges`): pairs of listings that look like one series (§5.6), each with
   **Compare & merge** and **Not the same**. The series page shows the same kind of pair above Similar
   ("Same series, another listing?") when Similar finds it.

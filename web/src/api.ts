@@ -153,6 +153,17 @@ export interface HistoryItem {
   progress: Progress;
 }
 export const history = () => getJson<{ items: HistoryItem[] }>("/api/history");
+export interface LikedItem {
+  mangaId: number;
+  title: string;
+  sourceName: string | null;
+  adult: boolean;
+  inLibrary: boolean;
+  likedAt: string;
+  progress: Progress | null;
+}
+/** Series you ♥'d, newest first (18+ ones only while 18+ mode is on). */
+export const likes = () => getJson<{ items: LikedItem[] }>("/api/likes");
 export const removeHistory = (mangaId: number) => send("DELETE", `/api/history/${mangaId}`);
 
 export interface Category {

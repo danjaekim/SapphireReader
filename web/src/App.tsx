@@ -11,6 +11,7 @@ import { Discover, forgetForYou } from "./Discover";
 import { Downloads } from "./Downloads";
 import { Home } from "./Home";
 import { History } from "./History";
+import { Liked } from "./Liked";
 import { savedTheme, setTheme, type Theme } from "./theme";
 import { EngineUpdateCard, UpdateCard, startUpdate, useUpdate } from "./update";
 import { automation, favoriteTags, genreList, hiddenTags, setAutomation, setFavoriteTags, setHiddenTags, type Automation, type GenreScope } from "./api";
@@ -41,6 +42,7 @@ const NAV: { page: PageName; label: string; icon: string; adultOnly?: boolean }[
   { page: "downloads", label: "Downloads", icon: "⬇️" },
   { page: "updates", label: "Updates", icon: "🔔" },
   { page: "history", label: "History", icon: "🕘" },
+  { page: "liked", label: "Liked", icon: "♥" },
   { page: "merges", label: "Suggested merges", icon: "🔗" },
   { page: "sources", label: "Sources", icon: "🧩" },
   { page: "status", label: "Settings", icon: "⚙️" },
@@ -55,13 +57,14 @@ const TITLES: Record<PageName, string> = {
   downloads: "Downloads",
   updates: "Updates",
   history: "History",
+  liked: "Liked",
   sources: "Sources",
   status: "Settings",
   merges: "Suggested merges",
 };
 
 /** Pages made of a grid use the full width; the rest are centered in a readable column. */
-const WIDE: PageName[] = ["home", "search", "library", "discover", "discover-18"];
+const WIDE: PageName[] = ["home", "search", "library", "discover", "discover-18", "liked"];
 
 /** Under Settings in the menu: shows up when a newer version is out (or while one installs). */
 function UpdatePrompt({ onClose }: { onClose: () => void }) {
@@ -567,6 +570,7 @@ export function App() {
             {page === "downloads" && <Downloads key={scopeTag} />}
             {page === "updates" && <Updates key={scopeTag} />}
             {page === "history" && <History key={scopeTag} />}
+            {page === "liked" && <Liked key={scopeTag} adultOn={adult.unlocked} />}
             {page === "sources" && <Sources key={scopeTag} adultOn={adult.unlocked} />}
             {page === "merges" && <Merges key={scopeTag} />}
             {page === "status" && (

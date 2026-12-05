@@ -9,11 +9,12 @@ export type PageName =
   | "downloads"
   | "updates"
   | "history"
+  | "liked"
   | "sources"
   | "status"
   | "merges";
 
-const PAGES: PageName[] = ["home", "search", "library", "discover", "discover-18", "downloads", "updates", "history", "sources", "status", "merges"];
+const PAGES: PageName[] = ["home", "search", "library", "discover", "discover-18", "downloads", "updates", "history", "liked", "sources", "status", "merges"];
 
 export type Route =
   | { name: "page"; page: PageName; params: URLSearchParams }

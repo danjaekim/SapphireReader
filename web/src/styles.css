@@ -1121,3 +1121,11 @@ a.tagOpt { display: inline-flex; align-items: center; text-decoration: none; }
 a.bakaTag { cursor: pointer; text-decoration: none; }
 a.bakaTag:hover { border-color: var(--accent); }
 .feedRow.isRead { opacity: 0.6; }
+
+/* Liked page: ♥ on the cover's corner, tap to unlike. */
+.unlikeBtn {
+  position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border-radius: 999px; border: 0; cursor: pointer;
+  display: grid; place-items: center; font-size: 16px; line-height: 1; color: #ff5a7a; background: rgba(0, 0, 0, 0.55);
+}
+.unlikeBtn:hover { background: rgba(0, 0, 0, 0.75); }
+.likedGrid .badge.score { top: auto; bottom: 6px; }

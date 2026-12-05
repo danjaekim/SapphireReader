@@ -1272,6 +1272,31 @@ export class Store {
       .run(mangaId, title, adult ? 1 : 0, new Date().toISOString());
   }
 
+  /** Series you ♥'d, newest like first; 18+ ones only when asked for (18+ mode on). */
+  likes(includeAdult = false): { mangaId: number; title: string; sourceName: string | null; adult: boolean; inLibrary: boolean; likedAt: string; progress: Progress | null }[] {
+    const rows = this.db
+      .prepare(
+        `SELECT k.manga_id AS id, COALESCE(l.title, k.title) AS title, COALESCE(l.source_name, m.source_name) AS source_name,
+                k.adult AS adult, l.manga_id IS NOT NULL AS in_library, k.at AS at, p.*
+         FROM likes k
+         LEFT JOIN library l ON l.manga_id = k.manga_id
+         LEFT JOIN series_meta m ON m.manga_id = k.manga_id
+         LEFT JOIN progress p ON p.manga_id = k.manga_id
+         ${includeAdult ? "" : "WHERE k.adult = 0"}
+         ORDER BY k.at DESC`,
+      )
+      .all() as Record<string, unknown>[];
+    return rows.map((r) => ({
+      mangaId: r.id as number,
+      title: r.title as string,
+      sourceName: (r.source_name as string | null) ?? null,
+      adult: r.adult === 1,
+      inLibrary: r.in_library === 1,
+      likedAt: r.at as string,
+      progress: r.chapter_id == null ? null : toProgress(r),
+    }));
+  }
+
   isLiked(mangaId: number): boolean {
     return this.db.prepare("SELECT 1 FROM likes WHERE manga_id = ?").get(mangaId) !== undefined;
   }
