@@ -1135,11 +1135,11 @@ a.bakaTag:hover { border-color: var(--accent); }
 .changelogBody { overflow-y: auto; flex: 1; padding-bottom: 20px; }
 .changelog { list-style: none; margin: 8px 0 0; padding: 0; }
 /* Every entry has the same padding; the installed one only adds a tint, new ones an accent edge (no shift). */
-.changelog > li { padding: 10px 12px; border-top: 1px solid var(--line); border-radius: 8px; }
+.changelog > li { padding: 10px 12px; border-top: 1px solid var(--line); border-radius: 0; }
 .changelog > li:first-child { border-top-color: transparent; }
 .changelog > li > p { margin: 4px 0 0; }
 .changelog > li.new { box-shadow: inset 3px 0 0 var(--accent); }
-.changelog > li.installed { background: color-mix(in srgb, var(--accent) 10%, transparent); border-top-color: transparent; }
+.changelog > li.installed { background: color-mix(in srgb, var(--accent) 10%, transparent); border-top-color: transparent; border-radius: 8px; }
 .changelog > li.installed + li { border-top-color: transparent; }
 .changelogDetails { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 2px; }
 .changelogDetails li { padding: 0; border: 0; }
