@@ -471,7 +471,9 @@ offline chapters use Cache Storage and the service worker, and only work over ht
   selection, mark read, Also on, Similar and merge prompts; each row has ✕ (remove from this device) instead. It
   reloads when the NAS comes back. With no saved copy, nothing of the series on this device, or an 18+ series while
   locked, it falls back to `OfflineHome` filtered to that series. Thumbnails asked for with `?v=` fall back to the
-  saved copy without it. Going Back from the reader lands on the series page, not the library (Dec 5).
+  saved copy without it. A series with one chapter saved still gets the chapter list (the one-chapter layout is
+  only for series that have one chapter), and the page waits for the on-device list (kept in memory between visits)
+  before drawing, so it doesn't redraw on Back (Dan, Dec 5: flicker). Going Back from the reader lands on the series page, not the library (Dec 5).
 - *Opening the app with no connection* (Dan, Dec 5: a blank page and iOS's "Turn off Airplane Mode" when the app was
   launched while already offline): the service worker precaches the page and its built files when it installs
   or updates (`precacheShell`), and a failed page load falls back to that copy, so the app and its offline

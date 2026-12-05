@@ -137,10 +137,16 @@ export async function removeOffline(chapterId: number) {
   changed();
 }
 
+// The last list read, so a page opened again (Back from the reader) draws with it straight away.
+let lastItems: OfflineChapter[] | null = null;
 export function useOfflineChapters(): OfflineChapter[] | null {
-  const [items, setItems] = useState<OfflineChapter[] | null>(null);
+  const [items, setItems] = useState<OfflineChapter[] | null>(lastItems);
   useEffect(() => {
-    const load = () => offlineChapters().then(setItems, () => setItems([]));
+    const load = () =>
+      offlineChapters().then(
+        (x) => setItems((lastItems = x)),
+        () => setItems((lastItems = [])),
+      );
     load();
     listeners.add(load);
     return () => void listeners.delete(load);

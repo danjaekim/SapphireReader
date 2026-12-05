@@ -237,6 +237,8 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
   const deviceSaved = useOfflineChapters();
   const data = useMemo<SeriesData | null>(() => {
     if (!offline || !rawData) return rawData;
+    // Wait for the on-device list, so the page doesn't draw once without it and then again.
+    if (deviceSaved === null) return null;
     const saved = (deviceSaved ?? []).filter((c) => c.mangaId === mangaId);
     const ids = new Set(saved.map((c) => c.chapterId));
     const known = rawData.chapters.filter((c) => ids.has(c.id));
@@ -730,7 +732,8 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
     ...about.stats.filter((st) => isRating(st.label)).map((st) => ({ label: data?.manga.sourceName ?? "Site", value: st.value, title: `${st.label} on ${data?.manga.sourceName ?? "the source"}` })),
     ...(rating?.mu != null ? [{ label: "MangaUpdates", value: rating.mu.toFixed(1), title: "MangaUpdates rating, out of 10" }] : []),
   ];
-  const single = data?.chapters.length === 1;
+  // A one-chapter series (not one with a single chapter saved on this device while offline).
+  const single = rawData?.chapters.length === 1;
   // Plain numbers for the box on the left: chapters plus whatever else the site counts (bookmarks, views…).
   const counts = [
     single
@@ -1169,7 +1172,7 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
                 )}
               </div>
 
-              {data.chapters.length === 1 && !data.saved ? (
+              {single && !data.saved ? (
                 <OneChapter
                   mangaId={mangaId}
                   chapter={data.chapters[0]}
