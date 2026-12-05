@@ -463,6 +463,10 @@ offline chapters use Cache Storage and the service worker, and only work over ht
   the service worker answered from its cache (it adds `x-sapphire-offline: 1`), marks the app offline.
   `/api/health` is pinged every 15 s while offline (and on the browser's `online` event or the app
   becoming visible) to come back.
+- *Opening the app with no connection* (Dan, Dec 5: a blank page and iOS's "Turn off Airplane Mode" when the app was
+  launched while already offline): the service worker precaches the page and its built files when it installs
+  or updates (`precacheShell`), and a failed page load falls back to that copy, so the app and its offline
+  library open even as the first thing after an update. Open the app once online after an update.
 - *Opening a saved chapter* (Dan, Dec 5): the service worker answers `/api/chapters/:id/pages` from the saved copy
   first (a saved chapter's page list never changes), so the reader doesn't sit on "Loading pages from the source…"
   waiting for a request to a missing or slow connection to fail. Other API calls stay network-first. The reader's chapter loading screen is a

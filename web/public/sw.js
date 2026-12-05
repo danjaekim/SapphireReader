@@ -12,7 +12,33 @@ const markOffline = (res) => {
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 };
 
-self.addEventListener("install", () => self.skipWaiting());
+// Keeps the page and its built files, so the app can open with no connection even as the very first thing
+// after being installed or updated (it used to rely on having been opened online under this worker once,
+// and showed a blank page and "Turn off Airplane Mode" otherwise).
+async function precacheShell() {
+  const cache = await caches.open(SHELL);
+  const res = await fetch("/", { cache: "reload" });
+  if (!res.ok) return;
+  const html = await res.clone().text();
+  await cache.put("/", res);
+  const files = [...new Set([...html.matchAll(/["'(](\/(?:assets\/[^"')\s]+|icon\.svg|manifest\.webmanifest|icon-192\.png|apple-touch-icon\.png))/g)].map((m) => m[1]))];
+  await Promise.all(
+    files.map(async (f) => {
+      try {
+        if (await cache.match(f)) return;
+        const r = await fetch(f);
+        if (r.ok) await cache.put(f, r);
+      } catch {
+        // Not essential.
+      }
+    }),
+  );
+}
+
+self.addEventListener("install", (e) => {
+  self.skipWaiting();
+  e.waitUntil(precacheShell().catch(() => {}));
+});
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
 self.addEventListener("fetch", (event) => {
@@ -68,7 +94,12 @@ self.addEventListener("fetch", (event) => {
           if (res.ok) caches.open(SHELL).then((c) => c.put(req.mode === "navigate" ? "/" : req, res.clone()));
           return res;
         })
-        .catch(() => caches.match(req.mode === "navigate" ? "/" : req, { cacheName: SHELL }).then((hit) => hit || Response.error())),
+        .catch(() =>
+          caches
+            .match(req.mode === "navigate" ? "/" : req, { cacheName: SHELL, ignoreSearch: true })
+            .then((hit) => hit || caches.match("/", { ignoreSearch: true }))
+            .then((hit) => hit || Response.error()),
+        ),
     );
   }
 });
