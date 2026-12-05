@@ -324,6 +324,9 @@ a.tag:hover { background: color-mix(in srgb, var(--accent) 45%, transparent); }
   .catHead, .catEyes, .catWhiskersL, .catWhiskersR { animation: none; }
 }
 .reader .loading { padding: 48px 16px; }
+/* The chapter loading screen fills the whole screen (under the reader's bars), with the cat centred. */
+.readerLoading { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: #000; }
+.readerLoading .loading { padding: 0 16px; }
 
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .toolbar .chips { margin-bottom: 0; }

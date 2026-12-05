@@ -352,7 +352,11 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
           {error} <a href={readHref(mangaId, chapterId)} onClick={() => window.location.reload()}>Try again</a>
         </p>
       )}
-      {!pages && !error && <Loading label="Loading pages from the source…" size="lg" />}
+      {!pages && !error && (
+        <div className="readerLoading">
+          <Loading label="Loading pages from the source…" size="lg" />
+        </div>
+      )}
 
       {pages && !paged && (
         <>

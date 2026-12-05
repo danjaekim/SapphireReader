@@ -465,7 +465,8 @@ offline chapters use Cache Storage and the service worker, and only work over ht
   becoming visible) to come back.
 - *Opening a saved chapter* (Dan, Dec 5): the service worker answers `/api/chapters/:id/pages` from the saved copy
   first (a saved chapter's page list never changes), so the reader doesn't sit on "Loading pages from the source…"
-  waiting for a request to a missing or slow connection to fail. Other API calls stay network-first.
+  waiting for a request to a missing or slow connection to fail. Other API calls stay network-first. The reader's chapter loading screen is a
+  fixed full-screen black overlay (`.readerLoading`) with the cat centred, not a block at the top of the page.
 - *Offline home* (`OfflineHome` in `offline.tsx`): while offline, an amber bar shows and every page except
   Downloads (and series pages, filtered to that series) shows what's saved on this device, grouped by series,
   with "Read Chapter N" for the first one not read here. 18+ series are listed only if 18+ mode was on;
