@@ -1375,7 +1375,7 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
                         >
                           {readIds.has(c.id) ? "◉" : "○"}
                         </button>
-                        <DownloadButton state={states[c.id]} onDownload={() => download(data.manga, [c])} />
+                        <DownloadButton state={readIds.has(c.id) && states[c.id]?.status === "failed" ? undefined : states[c.id]} onDownload={() => download(data.manga, [c])} />
                         </>
                         )}
                       </li>

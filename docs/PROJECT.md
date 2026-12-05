@@ -462,6 +462,8 @@ source's current latest. Separate from move offers (§5.7), which still search a
 NAS downloads (one chapter at a time) read without the source; covers are saved too. On-device
 offline chapters use Cache Storage and the service worker, and only work over https.
 
+- *Failed downloads of read chapters* (Dan, Dec 5): `autoDeleteFor` clears a failed download row once its chapter is read
+  (even with auto-delete off), and the chapter list hides the ⚠ retry mark on read chapters straight away.
 - *Progress* (Dan, Dec 5: couldn't tell stuck from slow): the downloader keeps the page progress of the chapter
   downloading now in memory (`Downloader.progress`: done, total once the page list is in, `lastAt`), returned as
   `progress` on `/api/downloads` and `/api/manga/:id/downloads` (polled every 2 s). `ProgressBar` (`progress.tsx`)

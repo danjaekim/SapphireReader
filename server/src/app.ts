@@ -2370,8 +2370,10 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
 
   /** Frees NAS space: removes every downloaded chapter of a series that you've read, the last one you finished too (Dan, Nov 25). */
   function autoDeleteFor(mangaId: number): number {
-    if (!automation().autoDelete) return 0;
     const read = new Set(store.readChapterIds(mangaId));
+    // A failed download of a chapter you've read has nothing left to retry, whatever the auto-delete setting.
+    for (const d of store.downloads(true, mangaId)) if (d.status === "failed" && read.has(d.chapterId)) downloader.remove(d.chapterId);
+    if (!automation().autoDelete) return 0;
     let removed = 0;
     for (const d of store.downloads(true, mangaId)) {
       if (d.status === "done" && read.has(d.chapterId)) {
