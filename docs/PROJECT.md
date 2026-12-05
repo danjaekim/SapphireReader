@@ -463,6 +463,8 @@ offline chapters use Cache Storage and the service worker, and only work over ht
   the service worker answered from its cache (it adds `x-sapphire-offline: 1`), marks the app offline.
   `/api/health` is pinged every 15 s while offline (and on the browser's `online` event or the app
   becoming visible) to come back.
+- On a series page while offline, `OfflineHome` lists only that series' saved chapters (with a "See everything saved on
+  this device" link to Library); going Back from the reader lands on the series page, not the library (Dec 5).
 - *Opening the app with no connection* (Dan, Dec 5: a blank page and iOS's "Turn off Airplane Mode" when the app was
   launched while already offline): the service worker precaches the page and its built files when it installs
   or updates (`precacheShell`), and a failed page load falls back to that copy, so the app and its offline

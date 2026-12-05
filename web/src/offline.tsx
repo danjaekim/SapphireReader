@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { chapterPages } from "./api";
 import { readHere } from "./connection";
-import { readHref } from "./route";
+import { pageHref, readHref } from "./route";
 import { tidyTitle } from "./titles";
 
 /**
@@ -196,6 +196,12 @@ export function OfflineHome({ mangaId, adult }: { mangaId?: number; adult: boole
       <p className="muted">
         {mangaId === undefined ? "" : "Only the chapters saved here can be read offline. "}
         Your place is kept here and sent to the NAS when it's back.
+        {mangaId !== undefined && (
+          <>
+            {" "}
+            <a href={pageHref("library")}>See everything saved on this device</a>
+          </>
+        )}
       </p>
       {series.length === 0 ? (
         <p className="muted">{mangaId === undefined ? "Nothing is saved on this device yet. Next time you're online, pick chapters on a series page and choose Save to phone." : "No chapters of this series are saved on this device."}</p>
