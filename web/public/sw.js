@@ -1,6 +1,6 @@
 // Sapphire service worker.
 // - Chapters saved "on this device" (Cache Storage "sapphire-offline-v1") are served from there,
-//   so they open with no connection and without using data.
+//   so they open with no connection and without using data (their page lists are read from the device first).
 // - Everything else goes to the network first; if that fails (offline), a saved copy is used.
 // - The app itself is kept so it can open offline. The page is always checked for a new version first.
 const OFFLINE = "sapphire-offline-v1";
@@ -23,6 +23,13 @@ self.addEventListener("fetch", (event) => {
 
   // Page images: a saved copy first (saves data), the network otherwise.
   if (/^\/api\/(read|dl)\//.test(url.pathname) || /\/thumbnail$/.test(url.pathname)) {
+    event.respondWith(caches.match(req, { cacheName: OFFLINE }).then((hit) => hit || fetch(req)));
+    return;
+  }
+
+  // A saved chapter's page list never changes, so it opens straight from this device without waiting on a
+  // connection that may be absent or slow (the reader used to sit on "Loading pages…" until the request gave up).
+  if (/^\/api\/chapters\/\d+\/pages$/.test(url.pathname)) {
     event.respondWith(caches.match(req, { cacheName: OFFLINE }).then((hit) => hit || fetch(req)));
     return;
   }
