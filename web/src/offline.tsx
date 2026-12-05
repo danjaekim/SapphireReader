@@ -79,13 +79,20 @@ export async function saveOffline(mangaId: number, chapterId: number, pages: str
   changed();
 }
 
-/** Saves several chapters on this device, one after another; reports how many are done. */
-export async function saveManyOffline(mangaId: number, chapterIds: number[], onProgress?: (done: number) => void): Promise<number> {
+/** Saves several chapters on this device, one after another; reports chapters done and pages of the current one. */
+export async function saveManyOffline(
+  mangaId: number,
+  chapterIds: number[],
+  onProgress?: (done: number) => void,
+  onPage?: (p: { done: number; total: number | null; lastAt: string }) => void,
+): Promise<number> {
   let done = 0;
   for (const id of chapterIds) {
     if (!(await isSaved(id))) {
+      onPage?.({ done: 0, total: null, lastAt: new Date().toISOString() });
       const { pages } = await chapterPages(id);
-      await saveOffline(mangaId, id, pages);
+      onPage?.({ done: 0, total: pages.length, lastAt: new Date().toISOString() });
+      await saveOffline(mangaId, id, pages, (n) => onPage?.({ done: n, total: pages.length, lastAt: new Date().toISOString() }));
     }
     onProgress?.(++done);
   }

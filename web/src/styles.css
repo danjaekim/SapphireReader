@@ -1145,3 +1145,15 @@ a.bakaTag:hover { border-color: var(--accent); }
 .changelogDetails li { padding: 0; border: 0; }
 .changelogHead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .changelogHead code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+/* Download progress (NAS and this device): a thin bar, indeterminate while the page list is fetched. */
+.dlProgress { display: grid; gap: 4px; min-width: 0; }
+.dlProgressText { color: var(--muted); }
+.dlProgressBar { height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; position: relative; }
+.dlProgressBar i { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width 0.4s ease; }
+.dlProgressBar.waiting i { position: absolute; width: 30%; animation: dlSlide 1.2s ease-in-out infinite; }
+@keyframes dlSlide { from { left: -30%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .dlProgressBar.waiting i { animation: none; left: 0; opacity: 0.5; } }
+.seriesDlProgress { margin: 8px 0 0; }
+.extRow .dlProgress { flex: 1; max-width: 260px; }
+.dlState.count { font-size: 12px; font-variant-numeric: tabular-nums; }

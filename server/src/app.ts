@@ -2090,13 +2090,13 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
 
   // ---- Downloads ----
   app.get("/api/downloads", async (req) => {
-    const items = store.downloads(gate.unlocked(req.headers.cookie)).map((d) => ({ ...d, mangaTitle: displayTitle(d.mangaTitle) }));
+    const items = store.downloads(gate.unlocked(req.headers.cookie)).map((d) => ({ ...d, mangaTitle: displayTitle(d.mangaTitle), progress: d.status === "downloading" ? downloader.progress(d.chapterId) : null }));
     return { items, totalBytes: items.reduce((n, d) => n + d.bytes, 0) };
   });
 
   // Which of one series' chapters are saved (for the chapter list and the reader).
   app.get<{ Params: { id: string } }>("/api/manga/:id/downloads", async (req) => ({
-    items: store.downloads(true, Number(req.params.id)).map((d) => ({ chapterId: d.chapterId, status: d.status, error: d.error })),
+    items: store.downloads(true, Number(req.params.id)).map((d) => ({ chapterId: d.chapterId, status: d.status, error: d.error, progress: d.status === "downloading" ? downloader.progress(d.chapterId) : null })),
   }));
 
   app.post<{

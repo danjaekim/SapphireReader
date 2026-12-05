@@ -462,6 +462,14 @@ source's current latest. Separate from move offers (§5.7), which still search a
 NAS downloads (one chapter at a time) read without the source; covers are saved too. On-device
 offline chapters use Cache Storage and the service worker, and only work over https.
 
+- *Progress* (Dan, Dec 5: couldn't tell stuck from slow): the downloader keeps the page progress of the chapter
+  downloading now in memory (`Downloader.progress`: done, total once the page list is in, `lastAt`), returned as
+  `progress` on `/api/downloads` and `/api/manga/:id/downloads` (polled every 2 s). `ProgressBar` (`progress.tsx`)
+  shows "Getting the page list…" (sliding bar) then "Page N of M", and "No progress for a while" after 30 s without a
+  page. The series page shows one bar for the NAS chapter in progress (with how many wait) and one for saving to this
+  device (`saveManyOffline` reports pages through `onPage`); chapter rows show the NAS percentage; Downloads shows a
+  bar per downloading chapter.
+
 **Offline mode on phones** (Dan, Nov 23, all four parts):
 - *Detection* (`connection.ts`): every API call goes through `apiFetch`; a failed connection, or a response
   the service worker answered from its cache (it adds `x-sapphire-offline: 1`), marks the app offline.

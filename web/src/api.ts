@@ -1,3 +1,4 @@
+import type { PageProgress } from "./progress";
 import { apiFetch, isOffline, queueProgress, supersede } from "./connection";
 export interface SourceHit {
   mangaId: number;
@@ -505,11 +506,14 @@ export interface DownloadRow {
   pages: number;
   bytes: number;
   error: string | null;
+  /** Pages saved so far of the chapter downloading now. */
+  progress?: PageProgress | null;
 }
 export interface DownloadState {
   chapterId: number;
   status: DownloadRow["status"];
   error: string | null;
+  progress?: PageProgress | null;
 }
 export const downloads = () => getJson<{ items: DownloadRow[]; totalBytes: number }>("/api/downloads");
 export const seriesDownloads = (mangaId: number) => getJson<{ items: DownloadState[] }>(`/api/manga/${mangaId}/downloads`);

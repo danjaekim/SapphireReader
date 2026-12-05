@@ -1,4 +1,5 @@
 import { Loading } from "./Loading";
+import { ProgressBar, type PageProgress } from "./progress";
 import { toast, toastError } from "./toast";
 import { numberOf, offlineSupported, removeOffline, saveManyOffline, useOfflineChapters, OfflineHome } from "./offline";
 import { readHere, useOffline } from "./connection";
@@ -133,8 +134,12 @@ function OneChapter({ mangaId, chapter, read, state, onMark, onDownload, onPages
 }
 const PREVIEW_PAGES = 12;
 
-export function DownloadButton({ state, onDownload }: { state?: { status: string; error: string | null }; onDownload: () => void }) {
+export function DownloadButton({ state, onDownload }: { state?: { status: string; error: string | null; progress?: PageProgress | null }; onDownload: () => void }) {
   if (state?.status === "done") return <span className="dlState done" title="Saved on the NAS. Remove it from the Downloads page.">✓</span>;
+  if (state?.status === "downloading" && state.progress?.total) {
+    const p = state.progress;
+    return <span className="dlState count" title={`Downloading: ${p.done} of ${p.total} pages saved`}>{Math.round((p.done / p.total!) * 100)}%</span>;
+  }
   if (state?.status === "queued" || state?.status === "downloading") {
     return <span className="dlState" title={state.status === "queued" ? "Waiting to download" : "Downloading"}>…</span>;
   }
@@ -379,12 +384,18 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
   const [sameSeries, setSameSeries] = useState<SameSeries[]>([]);
   const [comparing, setComparing] = useState<[CompareSide, CompareSide] | null>(null);
   // A running "save to phone".
-  const [phoneSaving, setPhoneSaving] = useState<{ done: number; total: number } | null>(null);
+  const [phoneSaving, setPhoneSaving] = useState<{ done: number; total: number; page: PageProgress | null } | null>(null);
   async function saveToPhone(ids: number[]) {
     if (ids.length === 0 || phoneSaving) return;
-    setPhoneSaving({ done: 0, total: ids.length });
+    const start = { done: 0, total: null, lastAt: new Date().toISOString() };
+    setPhoneSaving({ done: 0, total: ids.length, page: start });
     try {
-      await saveManyOffline(mangaId, ids, (done) => setPhoneSaving({ done, total: ids.length }));
+      await saveManyOffline(
+        mangaId,
+        ids,
+        (done) => setPhoneSaving({ done, total: ids.length, page: { ...start, lastAt: new Date().toISOString() } }),
+        (page) => setPhoneSaving((s) => (s ? { ...s, page } : s)),
+      );
       toast(`Saved ${ids.length} chapter${ids.length === 1 ? "" : "s"} on this device for offline reading.`);
     } catch {
       toastError("Saving to this device stopped. The chapters saved so far are kept; try again for the rest.");
@@ -639,6 +650,9 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
     : [];
   const phoneLabel = phoneSaving ? `Saving ${phoneSaving.done} of ${phoneSaving.total}…` : null;
   const working = Object.values(states).filter((d) => d.status === "queued" || d.status === "downloading").length;
+  // The chapter downloading to the NAS right now, for its progress bar.
+  const currentState = Object.values(states).find((d) => d.status === "downloading");
+  const current = currentState && data ? { state: currentState, chapter: data.chapters.find((c) => c.id === currentState.chapterId) } : null;
   const resume = data?.progress ? data.chapters.find((c) => c.id === data.progress!.chapterId) : undefined;
   // Finished the chapter you were on: point at the next one, or say you're caught up.
   const resumeDone = !!resume && readIds.has(resume.id);
@@ -1284,9 +1298,23 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
                         {phoneLabel ?? `📱 Save next ${nextForPhone.length || 5} to phone`}
                       </button>
                     )}
-                    {working > 0 && <span className="muted">Downloading {working} chapter{working === 1 ? "" : "s"} to the NAS…</span>}
+                    {working > 0 && !current && <span className="muted">Downloading {working} chapter{working === 1 ? "" : "s"} to the NAS…</span>}
                     {data.chapters.length > 1 && <span className="muted small selHint">Tick chapters to act on several at once; shift-click selects a range.</span>}
                   </div>
+                )}
+                {current && !offline && (
+                  <ProgressBar
+                    className="seriesDlProgress"
+                    label={`To the NAS: ${current.chapter ? chapterLabel(current.chapter) : "a chapter"}${working > 1 ? ` (${working - 1} more waiting)` : ""}`}
+                    progress={current.state.progress}
+                  />
+                )}
+                {phoneSaving && (
+                  <ProgressBar
+                    className="seriesDlProgress"
+                    label={`To this device: chapter ${Math.min(phoneSaving.done + 1, phoneSaving.total)} of ${phoneSaving.total}`}
+                    progress={phoneSaving.page}
+                  />
                 )}
                 {offer && (
                   <div className="offer">

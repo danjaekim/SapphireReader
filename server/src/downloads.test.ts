@@ -34,6 +34,9 @@ describe("downloads", () => {
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ chapterId: 501, status: "done", pages: 2 });
     expect(totalBytes).toBe(4); // two 2-byte fake pages
+    // Page progress is only for the chapter downloading now; finished ones carry none.
+    expect(items[0].progress).toBeNull();
+    expect(app.downloader.progress(501)).toBeNull();
     expect(existsSync(join(dataDir, "downloads", "10", "501", "0.webp"))).toBe(true);
 
     // The page list now points at local files, and they are served from disk.
@@ -47,7 +50,7 @@ describe("downloads", () => {
     // The cover is kept too, so the downloads page works without the engine.
     expect(existsSync(join(dataDir, "downloads", "10", "cover.png"))).toBe(true);
 
-    expect((await app.inject({ url: "/api/manga/10/downloads" })).json().items).toEqual([{ chapterId: 501, status: "done", error: null }]);
+    expect((await app.inject({ url: "/api/manga/10/downloads" })).json().items).toEqual([{ chapterId: 501, status: "done", error: null, progress: null }]);
   });
 
   it("doesn't queue the same chapter twice, and removes files on delete", async () => {

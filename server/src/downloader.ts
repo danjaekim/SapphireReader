@@ -14,8 +14,22 @@ const PAGE_WORKERS = 3;
 export const mimeForFile = (file: string) => MIME[file.split(".").pop() ?? ""] ?? "image/jpeg";
 
 /** Saves chapters to the NAS disk, one chapter at a time, so they open without asking the source site. */
+export interface DownloadProgress {
+  /** Pages saved so far, and how many there are (null until the source has given the page list). */
+  done: number;
+  total: number | null;
+  /** When a page last arrived (or the chapter started), so a stall can be told from slow progress. */
+  lastAt: string;
+}
+
 export class Downloader {
   private running: Promise<void> | null = null;
+  /** Page progress of the chapter being downloaded now; kept in memory only. */
+  private live = new Map<number, DownloadProgress>();
+
+  progress(chapterId: number): DownloadProgress | null {
+    return this.live.get(chapterId) ?? null;
+  }
 
   constructor(
     private config: Config,
@@ -59,6 +73,7 @@ export class Downloader {
   private async loop(): Promise<void> {
     for (let row = this.store.nextQueuedDownload(); row; row = this.store.nextQueuedDownload()) {
       this.store.setDownloadState(row.chapterId, { status: "downloading" });
+      this.live.set(row.chapterId, { done: 0, total: null, lastAt: new Date().toISOString() });
       try {
         const { pages, bytes } = await this.fetchChapter(row.mangaId, row.chapterId);
         this.store.setDownloadState(row.chapterId, { status: "done", pages, bytes });
@@ -66,6 +81,8 @@ export class Downloader {
         rmSync(this.chapterDir(row.mangaId, row.chapterId), { recursive: true, force: true });
         this.log?.warn(err, `download of chapter ${row.chapterId} failed`);
         this.store.setDownloadState(row.chapterId, { status: "failed", error: err instanceof Error ? err.message : "unknown error" });
+      } finally {
+        this.live.delete(row.chapterId);
       }
     }
   }
@@ -74,6 +91,8 @@ export class Downloader {
     // The page list gives engine addresses like /api/read/<manga>/<chapter index>/<page>.
     const urls = await fetchPageUrls(this.config, chapterId, this.fetchImpl);
     if (urls.length === 0) throw new Error("the source returned no pages");
+    const live = this.live.get(chapterId);
+    if (live) Object.assign(live, { total: urls.length, lastAt: new Date().toISOString() });
     const dir = this.chapterDir(mangaId, chapterId);
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
@@ -91,6 +110,7 @@ export class Downloader {
         const ext = EXT[(res.headers.get("content-type") ?? "").split(";")[0]] ?? "jpg";
         writeFileSync(join(dir, `${i}.${ext}`), buf);
         bytes += buf.length;
+        if (live) Object.assign(live, { done: live.done + 1, lastAt: new Date().toISOString() });
       }
     };
     await Promise.all(Array.from({ length: Math.min(PAGE_WORKERS, urls.length) }, worker));

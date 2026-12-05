@@ -1,4 +1,5 @@
 import { Loading } from "./Loading";
+import { ProgressBar } from "./progress";
 import { tidyTitle } from "./titles";
 import { toast, toastError } from "./toast";
 import { useEffect, useMemo, useState } from "react";
@@ -92,9 +93,13 @@ export function Downloads() {
               {s.rows.map((d) => (
                 <li key={d.chapterId} className="extRow">
                   {d.status === "done" ? <a href={readHref(mangaId, d.chapterId)}>{label(d)}</a> : <span>{label(d)}</span>}
-                  <span className="muted">
-                    {d.status === "done" ? size(d.bytes) : d.status === "failed" ? `failed: ${d.error ?? "unknown error"}` : d.status === "queued" ? "waiting" : "downloading…"}
-                  </span>
+                  {d.status === "downloading" ? (
+                    <ProgressBar progress={d.progress} />
+                  ) : (
+                    <span className="muted">
+                      {d.status === "done" ? size(d.bytes) : d.status === "failed" ? `failed: ${d.error ?? "unknown error"}` : "waiting"}
+                    </span>
+                  )}
                   {d.status !== "downloading" && (
                     <button type="button" className="linkish" onClick={() => act(() => removeDownload(d.chapterId), d.status === "done" ? `Removed ${label(d)} from the NAS.` : `Cleared ${label(d)}.`)} aria-label={`Remove ${label(d)}`}>
                       {d.status === "done" ? "Remove" : "Clear"}
