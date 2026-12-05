@@ -466,7 +466,7 @@ offline chapters use Cache Storage and the service worker, and only work over ht
 - *Series page offline* (Dan, Dec 5): the normal `SeriesPage`, built from the `/api/manga/:id` copy saved with each
   chapter (the service worker answers it from Cache Storage). Same layout, cover, info, description and tags; the
   chapter list ("On this device") holds only chapters saved here (any saved chapter missing from that copy is added from
-  its index entry), read state merges `readHere()`, and the main button is the first saved chapter not read
+  its index entry; with no tick box the title gets 16px left padding, matching the ✕ on the right), read state merges `readHere()`, and the main button is the first saved chapter not read
   ("All read ✓" when none). Left out offline: Library/Like/Manage, NAS download and Save-to-phone buttons, chapter
   selection, mark read, Also on, Similar and merge prompts; each row has ✕ (remove from this device) instead. It
   reloads when the NAS comes back. With no saved copy, nothing of the series on this device, or an 18+ series while

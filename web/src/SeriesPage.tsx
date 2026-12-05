@@ -1297,7 +1297,7 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
                 )}
                 {staleNote && <p className="muted small staleNote">{staleNote} <button type="button" className="linkish" onClick={() => setAttempt((n) => n + 1)}>Try again</button></p>}
                 {data.chapters.length === 0 && refreshing && <ChapterSkeleton rows={8} />}
-                <ul ref={listRef} className={`chapters ${selected.size > 0 ? "picking" : ""}`} style={listMax ? { maxHeight: listMax } : undefined}>
+                <ul ref={listRef} className={`chapters ${selected.size > 0 ? "picking" : ""} ${offline ? "noPick" : ""}`} style={listMax ? { maxHeight: listMax } : undefined}>
                   {listed.map((c) => {
                     const on = selected.has(c.id);
                     return (

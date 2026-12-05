@@ -540,6 +540,8 @@ a.tag:hover { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 .chapters li.picked .pick span { background: var(--accent); border-color: var(--accent); color: #fff; opacity: 1; }
 .chapters li.picked a { opacity: 1; }
 .chapters a { padding-left: 2px; }
+/* Offline there is no tick box, so the title gets the same gap as the ✕ on the right. */
+.chapters.noPick a { padding-left: 16px; }
 .selBar {
   position: sticky; top: 8px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0;
   padding: 8px 10px 8px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--accent); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
