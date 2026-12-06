@@ -179,7 +179,8 @@ Schema changes are made in the `Store` constructor with `CREATE TABLE IF NOT EXI
   remembers place to the pixel, bottom bar on phones, end-of-chapter screen with next chapter and
   like, offline pages when saved on device.
 - **Library**: shelves as a tab row, sorts (recent, most unread, A–Z), unread counts, caught-up
-  states.
+  states. Tapping a cover in Continue reading opens the reader at your place; in Everything else
+  (caught up or not started) it opens the series page (Dan, Dec 5).
 - **Discover / Discover (18+)**: For you, Popular, Latest, Top rated, Newest, A–Z, genre filters
   with sort, source filter, Select mode to mark many series 18+ / not 18+ at once.
 - **Updates**: new chapters, "Check now", and move offers (see §5.7).

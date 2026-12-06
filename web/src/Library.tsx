@@ -6,13 +6,14 @@ import { readHref, seriesHref } from "./route";
 import { chapterText } from "./util";
 import { bestRating, useRating } from "./shared";
 
-function Card({ item }: { item: LibraryItem }) {
+/** Cover tap: Continue reading cards jump to the reader; caught-up and not-started ones open the series page. */
+function Card({ item, resume = false }: { item: LibraryItem; resume?: boolean }) {
   const p = item.progress;
   const rating = bestRating(useRating(item.title));
   const pct = p && item.latestNumber ? Math.min(100, Math.round((Math.max(p.chapterNumber, 0) / item.latestNumber) * 100)) : 0;
   return (
     <li className="gridCard">
-      <a href={p ? readHref(item.mangaId, p.chapterId) : seriesHref(item.mangaId)} className="gridCover">
+      <a href={resume && p ? readHref(item.mangaId, p.chapterId) : seriesHref(item.mangaId)} className="gridCover">
         <img src={thumbnailUrl(item.mangaId)} alt="" loading="lazy" />
         {item.unread ? <span className="badge new">{item.unread} unread</span> : null}
         {rating && <span className="badge score" title={`${rating.source} rating`}>★ {rating.value.toFixed(1)}</span>}
@@ -144,7 +145,7 @@ export function Library() {
         </p>
       )}
       {reading.length > 0 && <h3>Continue reading</h3>}
-      <ul className="grid">{reading.map((i) => <Card key={i.mangaId} item={i} />)}</ul>
+      <ul className="grid">{reading.map((i) => <Card key={i.mangaId} item={i} resume />)}</ul>
       {rest.length > 0 && <h3>{reading.length ? "Everything else" : "Library"}</h3>}
       <ul className="grid">{rest.map((i) => <Card key={i.mangaId} item={i} />)}</ul>
     </>
