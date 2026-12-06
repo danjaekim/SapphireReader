@@ -569,6 +569,19 @@ not yet built "Not ready yet". Commit subjects are therefore written as plain us
 API; the engine updates only on request. The database is snapshotted daily (7 kept) and can be
 downloaded from Settings.
 
+**Failed-update fallback (Dan, Dec 6, after a build crashed on start and needed UGOS to recover):** each image carries
+the image it replaced in `/app/previous` (Dockerfile `previous` stage from `PREVIOUS_IMAGE`, default
+`ghcr.io/danjaekim/sapphire:latest`; its dist, node_modules, web build and `version.json`). The image runs
+`server/launch.mjs` (plain JS, no deps): it starts `dist/index.js` and waits up to 2 min (`STARTUP_TIMEOUT_MS`) for
+`/api/health`. On a crash or timeout it writes `<DATA_DIR>/startup-problem.json` (time, failed build, trimmed error)
+and runs the previous version with `SAPPHIRE_FALLBACK=1` and its own `APP_VERSION`/`APP_BUILT`, so Settings shows it as
+installed and offers the next update. `GET /api/startup-problem` returns the problem only in fallback mode, and
+`StartupProblem.tsx` shows a red banner with "Show error" and a link to Software update. If the previous version also
+fails (or there is none), the launcher serves a rescue page on the same port with the error and an Update now button
+(`POST /rescue/update` → Watchtower). A clean start deletes the file. Limits: only start-up failures (a crash after
+`/api/health` answered just restarts the container); a database change the new version made before crashing stays;
+the first fallback only gets the banner once the previous version has this code.
+
 ### 5.10 MangaBaka (detailed tags)
 
 - Why: source tags are often generic. MangaBaka (api.mangabaka.org, public, no key; CC BY-NC-SA,

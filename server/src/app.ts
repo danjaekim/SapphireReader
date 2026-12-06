@@ -187,6 +187,17 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     return { ...(await updateInfo(config, VERSION, fetchImpl ?? fetch)), current: VERSION };
   });
 
+  // When an update didn't start, the launcher (launch.mjs) runs the previous version and leaves the error here.
+  app.get("/api/startup-problem", async () => {
+    if (process.env.SAPPHIRE_FALLBACK !== "1") return { problem: null };
+    try {
+      const p = JSON.parse(readFileSync(`${config.dataDir}/startup-problem.json`, "utf8")) as Record<string, unknown>;
+      return { problem: { at: String(p.at ?? ""), failedBuilt: String(p.failedBuilt ?? ""), error: String(p.error ?? "") } };
+    } catch {
+      return { problem: { at: "", failedBuilt: "", error: "" } };
+    }
+  });
+
   // What changed in each version (one per commit on main), with the installed one marked.
   app.get("/api/changelog", async (req, reply) => {
     try {

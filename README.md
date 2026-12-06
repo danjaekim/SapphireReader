@@ -83,6 +83,10 @@ The compose file includes Watchtower, which updates the Sapphire app when a new 
 `sapphire` service and `WATCHTOWER_HTTP_API_TOKEN` on `watchtower` to the same random string. Changes to the
 compose file itself (new services, ports, env vars) still need a redeploy from the Docker app.
 
+If an update won't start, Sapphire goes back to the version it replaced on its own and shows a banner with the
+error; install the fix from Settings > Software update once it's out. If even that fails, the app's address shows a
+rescue page with the error and an Update now button.
+
 To see on the Settings page whether a newer version is out, Sapphire compares the image it is running with the
 newest published image (`latest` on GitHub's container registry), so a new version only shows up once it can
 actually be installed. That works with no setup while the package is public. If the package or repo is private,

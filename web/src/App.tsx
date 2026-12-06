@@ -13,6 +13,7 @@ import { Home } from "./Home";
 import { History } from "./History";
 import { Liked } from "./Liked";
 import { savedTheme, setTheme, type Theme } from "./theme";
+import { StartupProblem } from "./StartupProblem";
 import { EngineUpdateCard, UpdateCard, startUpdate, useUpdate } from "./update";
 import { automation, favoriteTags, genreList, hiddenTags, setAutomation, setFavoriteTags, setHiddenTags, type Automation, type GenreScope } from "./api";
 import { Library } from "./Library";
@@ -545,6 +546,7 @@ export function App() {
       <Toaster />
       <TopBar title={route.name === "series" ? "Sapphire" : page === "home" ? "Sapphire" : TITLES[page!]} onMenu={() => setMenuOpen(true)} />
       {nav}
+      {!offline && <StartupProblem />}
       {offline && (
         <div className="offlineBar" role="status">
           Offline: the NAS can't be reached. Showing what's saved on this device.
