@@ -1216,7 +1216,9 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     }));
   }
   // ---- Versions (Uncensored, Censored, Colored…) of one series ------------------------------------
-  const sameVersion = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
+  function sameVersion(a: string | null | undefined, b: string | null | undefined): boolean {
+    return (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
+  }
   /**
    * The version to stay on for a series: the one you chose, else "Uncensored" when one of its listings
    * carries that label, else none (every listing counts the same).
