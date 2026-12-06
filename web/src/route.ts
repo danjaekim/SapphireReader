@@ -31,8 +31,9 @@ export function parseHash(hash: string): Route {
   if (series) return { name: "series", mangaId: Number(series[1]) };
   const read = /^\/read\/(\d+)\/(\d+)$/.exec(path);
   if (read) {
-    const page = Number(new URLSearchParams(query).get("page"));
-    return { name: "read", mangaId: Number(read[1]), chapterId: Number(read[2]), ...(Number.isInteger(page) && page > 0 ? { page } : {}) };
+    const raw = new URLSearchParams(query).get("page");
+    const page = raw === null || raw === "" ? NaN : Number(raw);
+    return { name: "read", mangaId: Number(read[1]), chapterId: Number(read[2]), ...(Number.isInteger(page) && page >= 0 ? { page } : {}) };
   }
   const page = path.replace(/^\//, "") as PageName;
   return { name: "page", page: PAGES.includes(page) ? page : "home", params: new URLSearchParams(query) };
@@ -74,8 +75,8 @@ export const mbTagHref = (tag: MbTagParam, adult = false) => pageHref(adult ? "d
 export const searchHref = (q: string) => pageHref("search", { q });
 
 export const seriesHref = (mangaId: number) => `#/series/${mangaId}`;
-/** Opens the reader; `page` (counted from 0) jumps straight to that page. */
-export const readHref = (mangaId: number, chapterId: number, page = 0) => `#/read/${mangaId}/${chapterId}${page > 0 ? `?page=${page}` : ""}`;
+/** Opens the reader at your saved place; `page` (counted from 0, so 0 is the first page) jumps straight to that page. */
+export const readHref = (mangaId: number, chapterId: number, page?: number) => `#/read/${mangaId}/${chapterId}${page !== undefined && page >= 0 ? `?page=${page}` : ""}`;
 
 // The pages visited, mirroring the browser's history, so "back to the series" from the reader can tell
 // whether the series page is already the previous entry (then it goes back, rather than adding another).

@@ -75,7 +75,7 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
     restored.current = false;
     const p = data?.progress;
     // A page picked from the series page wins over where you left off.
-    target.current = startPage
+    target.current = startPage !== undefined
       ? { index: startPage, offset: 0 }
       : p && p.chapterId === chapterId && (p.pageIndex > 0 || p.pageOffset > 0) ? { index: p.pageIndex, offset: p.pageOffset } : null;
     if (!target.current) restored.current = true;
