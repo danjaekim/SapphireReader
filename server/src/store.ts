@@ -38,6 +38,8 @@ export interface LibraryItem extends LibraryEntry {
   progress: Progress | null;
   latestNumber: number | null;
   chapterCount: number;
+  /** The furthest chapter number you've finished (any source), which can be ahead of your saved place. */
+  readThrough: number | null;
   /** Chapters newer than the last one you finished; null if the chapter list hasn't been loaded yet. */
   unread: number | null;
   /** Library categories (shelves) this series is on. */
@@ -1485,6 +1487,7 @@ export class Store {
         progress,
         latestNumber: numbered.length ? Math.max(...numbered) : null,
         chapterCount: numbers.length,
+        readThrough: Number.isFinite(lastDone) ? Math.floor(lastDone + 1e-3) : null,
         unread: row.checked_at ? numbered.filter((n) => n > lastDone).length : null,
         categories: this.seriesCategories(mangaId),
       };

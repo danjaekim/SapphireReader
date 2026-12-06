@@ -143,6 +143,7 @@ export interface LibraryItem {
   progress: Progress | null;
   latestNumber: number | null;
   chapterCount: number;
+  readThrough?: number | null;
   unread: number | null;
   categories: number[];
 }

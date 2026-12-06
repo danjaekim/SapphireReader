@@ -10,7 +10,9 @@ import { bestRating, useRating } from "./shared";
 function Card({ item, resume = false }: { item: LibraryItem; resume?: boolean }) {
   const p = item.progress;
   const rating = bestRating(useRating(item.title));
-  const pct = p && item.latestNumber ? Math.min(100, Math.round((Math.max(p.chapterNumber, 0) / item.latestNumber) * 100)) : 0;
+  // Your saved place can lag behind chapters you've already finished, so show whichever is further.
+  const at = p ? Math.max(p.chapterNumber, item.readThrough ?? -1) : -1;
+  const pct = p && item.latestNumber ? Math.min(100, Math.round((Math.max(at, 0) / item.latestNumber) * 100)) : 0;
   return (
     <li className="gridCard">
       <a href={resume && p ? readHref(item.mangaId, p.chapterId) : seriesHref(item.mangaId)} className="gridCover">
@@ -21,7 +23,7 @@ function Card({ item, resume = false }: { item: LibraryItem; resume?: boolean })
       <a href={seriesHref(item.mangaId)} className="gridTitle" title={item.title}>{tidyTitle(item.title)}</a>
       {p && <div className="bar"><i style={{ width: `${pct}%` }} /></div>}
       <span className="muted gridMeta">
-        {p ? `${p.chapterNumber >= 0 ? chapterText(p.chapterNumber) : p.chapterName}${item.latestNumber ? ` of ${Math.floor(item.latestNumber)}` : ""}` : "not started"}
+        {p ? `${at >= 0 ? chapterText(at) : p.chapterName}${item.latestNumber ? ` of ${Math.floor(item.latestNumber)}` : ""}` : "not started"}
         {item.sourceName ? ` · ${item.sourceName}` : ""}
       </span>
     </li>
