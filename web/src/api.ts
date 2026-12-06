@@ -16,9 +16,17 @@ export interface SeriesGroup {
   hits: SourceHit[];
   /** A merged series is shown with this series' cover (its primary listing). */
   cover?: number;
+  /** For a merged series with a preferred version: the listings in that version (main one first), opened first. */
+  prefer?: number[];
   /** AniList average score (0-100) and popularity, when sorting by them. */
   score?: number | null;
   popularity?: number | null;
+}
+
+/** The listing a result card opens before chapter counts are known: your preferred version, else the main listing, else the first. */
+export function groupOpenId(g: SeriesGroup): number {
+  const ids = g.hits.map((h) => h.mangaId);
+  return g.prefer?.find((id) => ids.includes(id)) ?? (g.cover !== undefined && ids.includes(g.cover) ? g.cover : ids[0]);
 }
 
 export interface SearchResult {

@@ -8,7 +8,7 @@ import { tidyTitle } from "./titles";
 import { CompareSheet, type CompareSide } from "./Merges";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { dismissMerge, type SameSeries, addToLibrary, mangaBaka, setMangaBaka, autoMangaBaka, searchMangaBaka, type BakaInfo, type BakaHit, alternatives, favoriteTags, setFavoriteTags, setLiked, setAdultMark, mergeTitle, unmergeTitle, setCopyPref, setDisplay, setVersion, setPreferredVersion, VERSION_PRESETS, mergePreviews, rawThumbnailUrl, type DisplayChoice, coversChanged, type MergedName, search as searchSources, chapterPages, categories as loadCategories, markChapters, setSeriesCategories, type Category, removeFromLibrary, series, seriesSaved, setPrimaryTags, similar, type SimilarResult, thumbnailUrl, type Alternative, type ChapterInfo, type SeriesData, type SeriesGroup } from "./api";
+import { dismissMerge, groupOpenId, type SameSeries, addToLibrary, mangaBaka, setMangaBaka, autoMangaBaka, searchMangaBaka, type BakaInfo, type BakaHit, alternatives, favoriteTags, setFavoriteTags, setLiked, setAdultMark, mergeTitle, unmergeTitle, setCopyPref, setDisplay, setVersion, setPreferredVersion, VERSION_PRESETS, mergePreviews, rawThumbnailUrl, type DisplayChoice, coversChanged, type MergedName, search as searchSources, chapterPages, categories as loadCategories, markChapters, setSeriesCategories, type Category, removeFromLibrary, series, seriesSaved, setPrimaryTags, similar, type SimilarResult, thumbnailUrl, type Alternative, type ChapterInfo, type SeriesData, type SeriesGroup } from "./api";
 import { genreHref, goBack, mbTagHref, pageHref, readHref, searchHref } from "./route";
 import { TrackerLinkCard } from "./Trackers";
 import { useSeriesDownloads } from "./useDownloads";
@@ -1560,7 +1560,7 @@ function SimilarGrid({ groups }: { groups: SeriesGroup[] }) {
               <ul className="similar" ref={ref}>
                 {shown.map((g) => (
                   <li key={g.key}>
-                    <a href={`#/series/${g.hits[0].mangaId}`} title={g.title}>
+                    <a href={`#/series/${groupOpenId(g)}`} title={g.title}>
                       <img src={thumbnailUrl(g.cover ?? g.hits[0].mangaId)} alt="" loading="lazy" width={120} height={174} />
                       <span className="simTitle">{tidyTitle(g.title)}</span>
                     </a>

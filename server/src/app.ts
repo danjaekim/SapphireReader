@@ -835,7 +835,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     }
   }
   setAdultOverrides(loadAdultOverrides());
-  setTitleAliases(store.titleAliases(), store.titlePrimaries());
+  refreshAliases();
   /** Lists show a merged series under its primary name. */
   const shown = <T extends { title: string }>(rows: T[]): T[] => rows.map((r) => ({ ...r, title: displayTitle(r.title) }));
 
@@ -1237,8 +1237,25 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     }
     return manga.description;
   }
+  /**
+   * Hands search grouping the merges, how each merged series is shown, and which of its listings are in the
+   * version you prefer (so a result opens the Uncensored copy, not whichever site answered first).
+   */
+  function refreshAliases() {
+    const primaries = store.titlePrimaries();
+    const preferred = new Map<string, number[]>();
+    for (const [key, p] of primaries) {
+      const ids = store.listings(key).map((n) => n.mangaId).filter((x): x is number => x !== null);
+      const want = preferredVersionFor(p.title, ids);
+      if (!want) continue;
+      const inIt = ids.filter((i) => sameVersion(store.versionOf(i), want));
+      // The main listing first, so it wins a tie.
+      if (inIt.length) preferred.set(key, inIt.sort((a, b) => Number(b === p.mangaId) - Number(a === p.mangaId)));
+    }
+    setTitleAliases(store.titleAliases(), primaries, preferred);
+  }
   const mergesChanged = () => {
-    setTitleAliases(store.titleAliases(), store.titlePrimaries());
+    refreshAliases();
     store.recCacheClear();
     similarCache.clear();
     chapterCache.clear();
@@ -1339,6 +1356,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
   });
   /** A version change can make an open "move" offer wrong: drop it and look again at the next check. */
   function versionsChanged(id: number) {
+    refreshAliases();
     const title = store.knownTitle(id);
     const key = title ? normalizeTitle(title) : null;
     for (const item of store.library(true)) {

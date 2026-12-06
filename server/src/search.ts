@@ -58,6 +58,8 @@ export interface SeriesGroup {
   hits: SourceHit[];
   /** For a merged series: the series whose cover to show (its primary listing). */
   cover?: number;
+  /** For a merged series with a preferred version (e.g. Uncensored): the listings in that version, to open first. */
+  prefer?: number[];
 }
 
 export interface SearchResult {
@@ -75,9 +77,16 @@ export interface SearchResult {
 let titleAliases = new Map<string, string>();
 /** How each merged series is shown: its primary listing's name and series id (for the cover). */
 let titlePrimaries = new Map<string, { title: string; mangaId: number | null; descMangaId?: number | null }>();
-export function setTitleAliases(map: Map<string, string>, primaries: Map<string, { title: string; mangaId: number | null; descMangaId?: number | null }> = new Map()): void {
+/** Merged series with a preferred version: canonical key -> the listings (series ids) in that version. */
+let preferredListings = new Map<string, number[]>();
+export function setTitleAliases(
+  map: Map<string, string>,
+  primaries: Map<string, { title: string; mangaId: number | null; descMangaId?: number | null }> = new Map(),
+  preferred: Map<string, number[]> = new Map(),
+): void {
   titleAliases = map;
   titlePrimaries = primaries;
+  preferredListings = preferred;
 }
 
 /** The name to show for a title: a merged series' primary name, else the title itself. */
@@ -135,7 +144,13 @@ export function groupHits(hits: SourceHit[]): SeriesGroup[] {
     else {
       // A merged series shows as its primary listing (name and cover).
       const primary = titlePrimaries.get(key);
-      groups.set(key, primary ? { key, title: primary.title, hits: [hit], ...(primary.mangaId !== null ? { cover: primary.mangaId } : {}) } : { key, title: hit.title, hits: [hit] });
+      const prefer = preferredListings.get(key);
+      groups.set(
+        key,
+        primary
+          ? { key, title: primary.title, hits: [hit], ...(primary.mangaId !== null ? { cover: primary.mangaId } : {}), ...(prefer?.length ? { prefer } : {}) }
+          : { key, title: hit.title, hits: [hit] },
+      );
     }
   }
   // Series found on more sources come first; ties keep each source's own ranking.

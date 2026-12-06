@@ -141,14 +141,19 @@ function Card({ group, queue, lookups, hideBad, onBad, onDismiss }: { group: Ser
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [near, lookups, group.hits.length, tries]);
 
+  // A merged series opens a listing in your preferred version (e.g. Uncensored) when the results have one,
+  // the one furthest ahead among those; a tie goes to the main listing.
+  const preferred = group.prefer?.length ? group.hits.filter((h) => group.prefer!.includes(h.mangaId)) : [];
+  const rank = (id: number) => (group.prefer?.indexOf(id) ?? -1) === 0 || id === group.cover ? 0 : 1;
+  const candidates = (preferred.length ? preferred : group.hits).slice().sort((a, b) => rank(a.mangaId) - rank(b.mangaId));
   let best = null as null | { mangaId: number; sourceName: string; n: number };
-  for (const hit of group.hits) {
+  for (const hit of candidates) {
     const c = chapters[hit.mangaId];
     if (c?.state === "done" && c.value.latestNumber !== null && (!best || c.value.latestNumber > best.n)) {
       best = { mangaId: hit.mangaId, sourceName: hit.sourceName, n: c.value.latestNumber };
     }
   }
-  const target = best?.mangaId ?? group.hits[0].mangaId;
+  const target = best?.mangaId ?? candidates[0].mangaId;
   const lib = useLibraryIds();
   const hit = group.hits.find((h) => h.mangaId === target) ?? group.hits[0];
   const saved = group.hits.some((h) => lib.has(h.mangaId));

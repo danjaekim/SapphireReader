@@ -460,6 +460,10 @@ source's current latest. Separate from move offers (§5.7), which still search a
 
 - Each listing can carry a version label (Uncensored, Censored, Colored, Raw, Official or custom).
   A series can prefer one; with no choice, a listing labeled "Uncensored" is preferred.
+  Result cards (Search, Discover, Home, series page rows) open a listing in the preferred version when the
+  results include one (`SeriesGroup.prefer`, set from `refreshAliases` in app.ts), the furthest ahead among
+  them; ties and the pre-load link go to the main listing (`groupOpenId`). Before Dec 6 a card opened the
+  listing with the most chapters, so a one-chapter series opened whichever site answered first.
 - **Auto-switch** (only for caught-up library series, at most every 20 h each) searches every
   merged name, keeps listings sharing ≥70% of chapter numbers, and asks first (never moves
   silently):

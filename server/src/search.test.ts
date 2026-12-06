@@ -132,3 +132,15 @@ describe("rankByQuery", () => {
     expect(rankByQuery([g("Alpha Set Up"), g("Beta Set Up", 3)], "set up").map((x) => x.title)).toEqual(["Beta Set Up", "Alpha Set Up"]);
   });
 });
+
+describe("merged series open their preferred version", () => {
+  it("groups carry the listings in the preferred version", async () => {
+    const { groupHits, setTitleAliases } = await import("./search.js");
+    setTitleAliases(new Map([["foo censored", "foo"]]), new Map([["foo", { title: "Foo", mangaId: 1 }]]), new Map([["foo", [1, 3]]]));
+    const hit = (mangaId: number, title: string) => ({ mangaId, title, sourceId: "s", sourceName: "S", thumbnailUrl: null }) as never;
+    const [g] = groupHits([hit(2, "Foo Censored"), hit(1, "Foo"), hit(3, "Foo")]);
+    expect(g.prefer).toEqual([1, 3]);
+    expect(g.cover).toBe(1);
+    setTitleAliases(new Map());
+  });
+});

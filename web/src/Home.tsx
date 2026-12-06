@@ -1,7 +1,7 @@
 import { Loading } from "./Loading";
 import { tidyTitle } from "./titles";
 import { useEffect, useState, type FormEvent } from "react";
-import { forYou, homeData, thumbnailUrl, type HomeData, type SeriesGroup, type UpdateRow } from "./api";
+import { forYou, groupOpenId, homeData, thumbnailUrl, type HomeData, type SeriesGroup, type UpdateRow } from "./api";
 import { navigate, pageHref, readHref, seriesHref } from "./route";
 import { ago, chapterText } from "./util";
 
@@ -97,11 +97,11 @@ export function Home() {
           <ul className="row">
             {recs.groups.slice(0, 12).map((g) => (
               <li key={g.key} className="gridCard">
-                <a href={seriesHref(g.hits[0].mangaId)} className="gridCover">
+                <a href={seriesHref(groupOpenId(g))} className="gridCover">
                   <img src={thumbnailUrl(g.cover ?? g.hits[0].mangaId)} alt="" loading="lazy" />
                   {g.hits.length > 1 && <span className="badge">{g.hits.length} sources</span>}
                 </a>
-                <a href={seriesHref(g.hits[0].mangaId)} className="gridTitle" title={g.title}>{g.title}</a>
+                <a href={seriesHref(groupOpenId(g))} className="gridTitle" title={g.title}>{g.title}</a>
                 <span className="muted gridMeta">{g.hits.map((h) => h.sourceName).join(", ")}</span>
               </li>
             ))}
