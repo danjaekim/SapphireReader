@@ -1,5 +1,5 @@
 import type { PageProgress } from "./progress";
-import { apiFetch, isOffline, queueProgress, supersede } from "./connection";
+import { apiFetch, isOffline, pendingPlace, queueProgress, supersede } from "./connection";
 export interface SourceHit {
   mangaId: number;
   sourceId: string;
@@ -244,9 +244,16 @@ export const saveProgress = (id: number, p: ProgressInput, keepalive = false) =>
 
 export const markChapters = (mangaId: number, chapterIds: number[], read: boolean) =>
   send("POST", `/api/manga/${mangaId}/read`, { chapterIds, read }) as Promise<{ readChapterIds: number[]; progress: Progress | null }>;
-export const series = (mangaId: number) => getJson<SeriesData>(`/api/manga/${mangaId}`);
+/** A place read offline and not sent yet is newer than the one in the answer (often the service worker's saved copy). */
+function withPendingPlace(mangaId: number, d: SeriesData): SeriesData {
+  const p = pendingPlace(mangaId);
+  if (!p) return d;
+  const { chapterId, chapterNumber, chapterName, pageIndex, pageOffset } = p;
+  return { ...d, progress: { chapterId, chapterNumber, chapterName, pageIndex, pageOffset, updatedAt: new Date().toISOString() } };
+}
+export const series = (mangaId: number) => getJson<SeriesData>(`/api/manga/${mangaId}`).then((d) => withPendingPlace(mangaId, d));
 /** The series as the engine saved it last time: fast, no source site involved, may miss the newest chapters. */
-export const seriesSaved = (mangaId: number) => getJson<SeriesData>(`/api/manga/${mangaId}/saved`);
+export const seriesSaved = (mangaId: number) => getJson<SeriesData>(`/api/manga/${mangaId}/saved`).then((d) => withPendingPlace(mangaId, d));
 export const chapterPages = (chapterId: number) =>
   getJson<{ pages: string[] }>(`/api/chapters/${chapterId}/pages`);
 

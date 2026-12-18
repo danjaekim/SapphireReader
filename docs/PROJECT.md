@@ -177,7 +177,11 @@ Schema changes are made in the `Store` constructor with `CREATE TABLE IF NOT EXI
   `body` so it sits above the top bar).
 - **Reader**: scroll (webtoon) or paged mode (LTR/RTL), per device with fallback to shared prefs,
   remembers place to the pixel, bottom bar on phones, end-of-chapter screen with next chapter and
-  like, offline pages when saved on device.
+  like, offline pages when saved on device. On open it asks for the engine's saved copy of the series
+  (`/api/manga/:id/saved`, fast) alongside the live answer, so your place is known before the pages
+  arrive; if the place still turns up after the pages loaded, it jumps there then (Dan, Dec 18: chapters
+  opened at the top the first time and only resumed on the second open, because the slow live answer
+  came after the pages).
 - **Library**: shelves as a tab row, sorts (recent, most unread, A–Z), unread counts, caught-up
   states. Tapping a cover in Continue reading opens the reader at your place; in Everything else
   (caught up or not started) it opens the series page (Dan, Dec 5). The card's "Ch. X of Y" and bar use
@@ -537,6 +541,9 @@ offline chapters use Cache Storage and the service worker, and only work over ht
   place per series plus every finished chapter, each once) and remembers finished chapters locally
   (`sapphire.readHere`). The queue is sent in order when the NAS is back; a newer online save for a series
   drops its queued place first. Offline progress can overwrite a place set later on another device.
+  Until the queue is sent, `series()` / `seriesSaved()` put the newest queued place (`pendingPlace`) over the
+  answer's `progress` (often the service worker's older copy), so reopening a chapter offline resumes where
+  you stopped (Dec 18; before this it went back to the place from the last online visit).
 - *Saving many*: series page "📱 Save next 5 to phone" (unread from your place on) and "Save to phone" for
   ticked chapters (`saveManyOffline`); rows show 📱 when saved here.
 - *Tidy*: moving forward from a finished chapter removes its copy on this device (toggle on Downloads ›
@@ -664,6 +671,8 @@ Keep this list current: add items when they come up, remove them when done or dr
 - Suggested merges and the compare sheet on Dan's real listings (page previews depend on the sources serving pages).
 - MangaBaka: effect of the re-ranking on real For you rows, and the new Similar, not yet judged by Dan.
 - For you deep rows and AniList "also liked" rows on real sources.
+- Reader resuming on first open and offline (Dec 18): checked in Playwright with a slow fake series answer,
+  not yet on Dan's phone.
 - MangaUpdates recommendations through MangaBaka (`?schema=full` and the `response` field names) and the
   candidate-side importance weighting (Nov 25).
 - Version-aware move offers and the "Also on" memory on Dan's real libraries.

@@ -1,7 +1,7 @@
 import { Loading } from "./Loading";
 import { tidyTitle } from "./titles";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type TouchEvent } from "react";
-import { chapterPages, saveProgress, series, setLiked, setReaderPrefs, type PrefsScope, type ReaderPrefs, type SeriesData } from "./api";
+import { chapterPages, saveProgress, series, seriesSaved, setLiked, setReaderPrefs, type PrefsScope, type ReaderPrefs, type SeriesData } from "./api";
 import { DownloadButton } from "./SeriesPage";
 import { applyCopies } from "./copies";
 import { backTo, readHref, replaceHash, seriesHref } from "./route";
@@ -40,12 +40,27 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
   const [atEnd, setAtEnd] = useState(false);
 
   useEffect(() => {
-    series(mangaId).then((d) => {
+    // The engine's saved copy answers at once (no source site), so your place is known before the pages
+    // arrive; the live answer replaces it. Before this, a slow live answer meant the pages loaded first and
+    // the chapter opened at the top (Dan, Dec 18).
+    let live = false;
+    let stale = false;
+    const use = (d: SeriesData) => {
       setData(d);
       if (d.reader) setPrefs({ mode: d.reader.mode, direction: d.reader.direction });
-    }, (e: unknown) => {
-      if (e instanceof Error && e.message === "18+ mode is locked.") setLocked(true);
-    });
+    };
+    const refused = (e: unknown) => {
+      if (!stale && e instanceof Error && e.message === "18+ mode is locked.") setLocked(true);
+    };
+    seriesSaved(mangaId).then((d) => !stale && !live && use(d), refused);
+    series(mangaId).then((d) => {
+      if (stale) return;
+      live = true;
+      use(d);
+    }, refused);
+    return () => {
+      stale = true;
+    };
   }, [mangaId]);
 
   useEffect(() => {
@@ -68,25 +83,35 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
   const { states, download } = useSeriesDownloads(mangaId);
   const stripRef = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
-  const target = useRef<{ index: number; offset: number } | null>(null);
+  // Resume position only applies when reopening the chapter you left off in. Worked out while rendering,
+  // so the pages up to it load straight away in the same pass.
+  const p = data?.progress;
+  const resume = useMemo(
+    () =>
+      // A page picked from the series page wins over where you left off.
+      startPage !== undefined
+        ? { index: startPage, offset: 0 }
+        : p && p.chapterId === chapterId && (p.pageIndex > 0 || p.pageOffset > 0) ? { index: p.pageIndex, offset: p.pageOffset } : null,
+    [chapterId, startPage, p?.chapterId, !!data],
+  );
+  const target = useRef(resume);
+  target.current = resume;
 
-  // Resume position only applies when reopening the chapter you left off in.
+  // The place can turn up after the pages have loaded (series answer slower than the pages): go there then.
   useEffect(() => {
-    restored.current = false;
-    const p = data?.progress;
-    // A page picked from the series page wins over where you left off.
-    target.current = startPage !== undefined
-      ? { index: startPage, offset: 0 }
-      : p && p.chapterId === chapterId && (p.pageIndex > 0 || p.pageOffset > 0) ? { index: p.pageIndex, offset: p.pageOffset } : null;
-    if (!target.current) restored.current = true;
-  }, [chapterId, startPage, data?.progress?.chapterId]);
+    restored.current = !resume;
+    if (resume && !paged) {
+      const img = stripRef.current?.children[resume.index];
+      if (img instanceof HTMLImageElement && img.complete && img.naturalHeight > 0) restoreFor(resume.index, img);
+    }
+  }, [resume]);
 
   // Paged mode jumps straight to the saved page.
   useEffect(() => {
     if (!paged || !pages || restored.current || !target.current) return;
     setCurrent(Math.min(target.current.index, pages.length - 1));
     restored.current = true;
-  }, [paged, pages]);
+  }, [paged, pages, resume]);
 
   const index = data ? data.chapters.findIndex((c) => c.id === chapterId) : -1;
   const chapter = index >= 0 ? data!.chapters[index] : null;

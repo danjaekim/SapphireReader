@@ -113,6 +113,14 @@ export function markReadHere(chapterId: number): void {
   const ids = load<number[]>(READ_HERE, []);
   if (!ids.includes(chapterId)) store(READ_HERE, [...ids, chapterId].slice(-3000));
 }
+/**
+ * The newest place saved on this device that the NAS hasn't got yet (read offline, not sent yet).
+ * The series answer from the service worker's saved copy is older than that, so readers use this instead.
+ */
+export function pendingPlace(mangaId: number): PendingProgress["body"] | null {
+  const mine = load<PendingProgress[]>(QUEUE, []).filter((p) => p.mangaId === mangaId);
+  return mine.at(-1)?.body ?? null;
+}
 export const readHere = (): Set<number> => new Set(load<number[]>(READ_HERE, []));
 export const pendingCount = (): number => load<PendingProgress[]>(QUEUE, []).length;
 
