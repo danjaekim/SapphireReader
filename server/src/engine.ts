@@ -43,10 +43,11 @@ export async function engineFile(
   config: Config,
   path: string,
   fetchImpl: FetchLike = fetch,
+  timeoutMs = 20000,
 ): Promise<Response> {
   return fetchImpl(`${config.engineUrl}${path}`, {
     headers: authHeaders(config),
-    signal: AbortSignal.timeout(20000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 }
 

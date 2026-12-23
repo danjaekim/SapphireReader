@@ -63,6 +63,14 @@ describe("downloads", () => {
     await app.inject({ method: "DELETE", url: "/api/downloads/501" });
     expect(existsSync(join(dataDir, "downloads", "10"))).toBe(false);
     expect((await app.inject({ url: "/api/downloads" })).json().items).toEqual([]);
+    // A reader still open on the removed download gets its pages from the source; a page that never existed is a 404.
+    expect((await app.inject({ url: "/api/dl/501/0" })).statusCode).toBe(200);
+    expect((await app.inject({ url: "/api/dl/501/7" })).statusCode).toBe(404);
+  });
+
+  it("doesn't fall back to the source for an 18+ series while locked", async () => {
+    const { app, store } = await setup();
+    store.putSeriesAdult(10, true, "test");
     expect((await app.inject({ url: "/api/dl/501/0" })).statusCode).toBe(404);
   });
 

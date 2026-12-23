@@ -31,7 +31,8 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
   const [pages, setPages] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [current, setCurrent] = useState(0);
-  // Pages that failed to load: negative = showing "Try again"; positive = retry attempt number (busts the cache).
+  // Pages that failed to load: negative = showing "Try again"; positive = retry attempt number (the server gets
+  // fresh image links for a retry). The first retry happens by itself.
   const [failed, setFailed] = useState<Record<number, number>>({});
   const [loadedPages, setLoadedPages] = useState<Record<number, boolean>>({});
   const [prefs, setPrefs] = useState<ReaderPrefs>({ mode: "scroll", direction: "ltr" });
@@ -141,6 +142,12 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
     window.scrollTo(0, window.scrollY + img.getBoundingClientRect().top + img.height * t.offset);
   }
 
+  // Failed pages are short boxes, so the end of the chapter can come into view long before you've read it. Reaching
+  // the end only counts as finishing once the last page has loaded and no page is still missing.
+  const complete = !!pages && !!loadedPages[pages.length - 1] && Object.keys(failed).every((i) => loadedPages[Number(i)]);
+  const completeRef = useRef(complete);
+  completeRef.current = complete;
+
   // Scroll mode: work out which page is at the top of the screen and how far into it.
   function scrollPosition() {
     const imgs = Array.from(stripRef.current?.querySelectorAll<HTMLElement>("img, .pageError") ?? []);
@@ -154,7 +161,7 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
       }
     });
     const last = imgs.at(-1)?.getBoundingClientRect();
-    return { pageIndex, pageOffset, finished: !!last && last.height > 0 && last.bottom <= window.innerHeight + 80 };
+    return { pageIndex, pageOffset, finished: completeRef.current && !!last && last.height > 0 && last.bottom <= window.innerHeight + 80 };
   }
 
   const save = useRef<(keepalive: boolean, finished?: boolean) => boolean>(() => false);
@@ -162,7 +169,7 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
   const finishedSaved = useRef(new Set<number>());
   save.current = (keepalive, finished = false) => {
     if (!pages || !chapter || (!restored.current && !finished)) return false;
-    const pos = paged ? { pageIndex: current, pageOffset: 0, finished: atEnd || current >= pages.length - 1 } : scrollPosition();
+    const pos = paged ? { pageIndex: current, pageOffset: 0, finished: complete && (atEnd || current >= pages.length - 1) } : scrollPosition();
     if (finished) pos.finished = true;
     if (pos.finished) finishedSaved.current.add(chapterId);
     saveProgress(mangaId, { chapterId, chapterNumber: chapter.chapterNumber, chapterName: chapter.name, ...pos }, keepalive).catch(() => {});
@@ -192,10 +199,14 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
     };
   }, [pages, paged, chapterId]);
 
-  // Paged mode: save on every page turn.
+  // Paged mode: save on every page turn, and when the last missing page arrives.
   useEffect(() => {
     if (paged && pages) save.current(false);
-  }, [current, atEnd, paged, pages]);
+  }, [current, atEnd, paged, pages, complete]);
+  // Scroll mode: the last missing page can arrive while the end is already in view, with no scrolling after it.
+  useEffect(() => {
+    if (complete && !paged && restored.current && !finishedSaved.current.has(chapterId) && scrollPosition().finished) save.current(false);
+  }, [complete, paged, chapterId]);
 
   // Always save when the app is hidden or closed.
   useEffect(() => {
@@ -306,12 +317,14 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
     await setReaderPrefs(mangaId, p, scope).catch(() => {});
   }
 
-  const pageSrc = (src: string, i: number) => (failed[i] > 0 ? `${src}${src.includes("?") ? "&" : "?"}retry=${failed[i]}` : src);
+  const pageSrc = (src: string, i: number) => (failed[i] > 0 ? `${src}${src.includes("?") ? "&" : "?"}retry=${failed[i]}&chapter=${chapterId}` : src);
+  // Pages tend to fail together (expired links), so one tap retries all of them.
+  const retryFailed = () => setFailed((f) => Object.fromEntries(Object.entries(f).map(([i, n]) => [i, Math.abs(n)])));
   const pageImage = (src: string, i: number, eager: boolean) =>
     failed[i] !== undefined && failed[i] < 0 ? (
       <div key={src} className="pageError">
         <p>Page {i + 1} didn't load.</p>
-        <button type="button" className="button small" onClick={() => setFailed((f) => ({ ...f, [i]: -f[i] }))}>Try again</button>
+        <button type="button" className="button small" onClick={retryFailed}>Try again</button>
       </div>
     ) : (
       <img
@@ -325,7 +338,7 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
           setLoadedPages((l) => ({ ...l, [i]: true }));
           restoreFor(i, e.currentTarget);
         }}
-        onError={() => setFailed((f) => ({ ...f, [i]: -(Math.abs(f[i] ?? 0) + 1) }))}
+        onError={() => setFailed((f) => ({ ...f, [i]: f[i] === undefined ? 1 : -(Math.abs(f[i]) + 1) }))}
       />
     );
 

@@ -101,6 +101,30 @@ describe("search api", () => {
     expect(bad.statusCode).toBe(400);
   });
 
+  it("retrying a page gets fresh links from the source, once for pages that failed together", async () => {
+    // Like an expired link: the page only loads after the chapter's page list has been fetched again.
+    const engine = fakeEngine();
+    let lists = 0;
+    const app = await buildApp(testConfig(), {
+      fetchImpl: (async (url: string | URL | Request, init?: RequestInit) => {
+        if (String(url).includes("/page/") && lists === 0) return new Response("gone", { status: 500 });
+        if (String(init?.body).includes("fetchChapterPages")) lists++;
+        return engine(url, init);
+      }) as typeof fetch,
+    });
+    const first = await app.inject({ url: "/api/read/10/2/0" });
+    expect(first.statusCode).toBe(502);
+    expect(first.headers["cache-control"]).toBe("no-store");
+    const retried = await Promise.all([0, 1].map((p) => app.inject({ url: `/api/read/10/2/${p}?retry=1&chapter=501` })));
+    expect(retried.map((r) => r.statusCode)).toEqual([200, 200]);
+    expect(lists).toBe(1);
+  });
+
+  it("an error page sent as a page image counts as a failed page", async () => {
+    const app = await buildApp(testConfig(), { fetchImpl: (async () => new Response("<html>", { headers: { "content-type": "text/html" } })) as typeof fetch });
+    expect((await app.inject({ url: "/api/read/10/2/0" })).statusCode).toBe(502);
+  });
+
   it("serves covers through Sapphire", async () => {
     const app = await buildApp(testConfig(), { fetchImpl: fakeEngine() });
     const res = await app.inject({ method: "GET", url: "/api/manga/10/thumbnail" });

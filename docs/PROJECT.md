@@ -289,8 +289,19 @@ furthest-ahead listing.
 A chapter counts as read when the reader saves it as finished: in scroll mode when the last page's bottom
 is in view (saved at once, not on the 2-second scroll save), in paged mode on the last page or end
 screen, and always when you go on with "Next" from the end. Leaving a chapter for another one saves your
-place first. (Fix, Nov 23: before this, moving to the next chapter within 2 seconds of reaching the end
+place first. Reaching the end only counts once the last page has loaded and no page is still missing
+(`complete` in `Reader.tsx`; Dan, Dec 23): failed pages are short boxes, so a chapter with several of them
+could show its end and be marked read halfway through. "Next" on the end screen still finishes it regardless.
+(Fix, Nov 23: before this, moving to the next chapter within 2 seconds of reaching the end
 dropped the save, so chapters read straight through were often left unread and their downloads kept.)
+
+Failed pages (Dan, Dec 23: "Try again" never worked). It used to ask the engine for the same page again, which
+kept failing when the image link the engine holds had expired, or when the page came from a NAS download that
+auto-delete had removed while the chapter was open. Now a retry (`/api/read/…?retry=N&chapter=<id>`) fetches the chapter's
+page list again first (`refreshedPages`, shared for 10 s by pages that fail together). The first retry is
+automatic, and Try again retries every failed page at once. `/api/dl/…` gets the page from the source when the
+download is gone, or from the second retry on (a bad file). Pages wait up to 60 s for the engine (was 20 s), and an empty
+or text answer counts as a failed page.
 
 Series page loading (Dan, Nov 24: "very slow", asked for progressive loading). The live answer
 (`GET /api/manga/:id`) waits on the source site for the chapter list (`fetchChapters`, up to 30 s), so the
@@ -673,6 +684,8 @@ Keep this list current: add items when they come up, remove them when done or dr
 - For you deep rows and AniList "also liked" rows on real sources.
 - Reader resuming on first open and offline (Dec 18): checked in Playwright with a slow fake series answer,
   not yet on Dan's phone.
+- Page retry with refreshed links (Dec 23): tested against a fake engine; that expired links are what failed on
+  Dan's sources is an inference. It relies on the engine's `fetchChapterPages` storing fresh links each time.
 - MangaUpdates recommendations through MangaBaka (`?schema=full` and the `response` field names) and the
   candidate-side importance weighting (Nov 25).
 - Version-aware move offers and the "Also on" memory on Dan's real libraries.

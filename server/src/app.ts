@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolve } from "node:path";
 import { Passkeys, newPasskeyName } from "./passkeys.js";
-import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import fastifyCompress from "@fastify/compress";
 import fastifyStatic from "@fastify/static";
 import type { Config } from "./config.js";
@@ -2244,14 +2244,63 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     return { ok: true };
   });
 
-  // A saved page, served from the NAS disk.
-  app.get<{ Params: { chapter: string; page: string } }>("/api/dl/:chapter/:page", async (req, reply) => {
+  interface PageImage { type: string; body: Buffer }
+  /** One page image from the engine, or null when it has none to give (an error page or an empty answer counts as none). */
+  async function pageImage(manga: string, chapter: string, page: string): Promise<PageImage | null> {
+    try {
+      // Slow sources queue their images, so a page gets longer than a cover does.
+      const res = await engineFile(config, `/api/v1/manga/${manga}/chapter/${chapter}/page/${page}`, fetchImpl, 60000);
+      const type = res.headers.get("content-type") ?? "image/jpeg";
+      if (!res.ok || /^(text\/|application\/json)/i.test(type)) return null;
+      const body = Buffer.from(await res.arrayBuffer());
+      return body.length > 0 ? { type, body } : null;
+    } catch (err) {
+      app.log.warn(err, "a page image didn't load");
+      return null;
+    }
+  }
+  // Image links from a source can expire while the engine still holds on to them, so asking for the same page
+  // again keeps failing. Fetching the chapter's page list again gives the engine fresh links. Several pages
+  // usually fail together, so they share one refresh.
+  const PAGE_REFRESH_MS = 10_000;
+  const pageRefreshes = new Map<number, { at: number; urls: Promise<string[]> }>();
+  function refreshedPages(chapterId: number): Promise<string[]> {
+    const now = Date.now();
+    for (const [id, r] of pageRefreshes) if (now - r.at >= PAGE_REFRESH_MS) pageRefreshes.delete(id);
+    const recent = pageRefreshes.get(chapterId);
+    if (recent) return recent.urls;
+    const urls = fetchPageUrls(config, chapterId, fetchImpl);
+    pageRefreshes.set(chapterId, { at: now, urls });
+    return urls;
+  }
+  /** A page by chapter id, after refreshing the chapter's links. `allowed` checks the series it turns out to belong to. */
+  async function refreshedPage(chapterId: number, page: number, allowed: (mangaId: number) => boolean): Promise<PageImage | null> {
+    try {
+      const m = /^\/api\/read\/(\d+)\/(\d+)\/(\d+)$/.exec((await refreshedPages(chapterId))[page] ?? "");
+      return m && allowed(Number(m[1])) ? await pageImage(m[1], m[2], m[3]) : null;
+    } catch (err) {
+      app.log.warn(err, `couldn't refresh the pages of chapter ${chapterId}`);
+      return null;
+    }
+  }
+  const sendPage = (reply: FastifyReply, image: PageImage) =>
+    reply.header("content-type", image.type).header("cache-control", "public, max-age=604800, immutable").send(image.body);
+
+  // A saved page, served from the NAS disk. If the download has been removed since the chapter was opened (it's
+  // cleaned up once read), the page comes from the source instead. So does a second retry, in case the file is bad.
+  app.get<{ Params: { chapter: string; page: string }; Querystring: { retry?: string } }>("/api/dl/:chapter/:page", async (req, reply) => {
+    if (![req.params.chapter, req.params.page].every((v) => /^\d+$/.test(v))) return reply.code(404).send({ error: "Page not saved." });
     const chapter = Number(req.params.chapter);
     const page = Number(req.params.page);
-    const row = Number.isInteger(chapter) ? store.getDownload(chapter) : null;
-    if (row?.adult && !gate.unlocked(req.headers.cookie)) return reply.code(403).send({ error: "18+ mode is locked." });
-    const file = row?.status === "done" && Number.isInteger(page) ? downloader.pageFile(row.mangaId, chapter, page) : null;
-    if (!file) return reply.code(404).send({ error: "Page not saved." });
+    const row = store.getDownload(chapter);
+    const unlocked = gate.unlocked(req.headers.cookie);
+    if (row?.adult && !unlocked) return reply.code(403).send({ error: "18+ mode is locked." });
+    const file = row?.status === "done" ? downloader.pageFile(row.mangaId, chapter, page) : null;
+    if (!file || Number(req.query.retry) >= 2) {
+      const image = await refreshedPage(chapter, page, (mangaId) => unlocked || !store.knownAdult(mangaId));
+      if (image) return sendPage(reply, image);
+    }
+    if (!file) return reply.code(404).header("cache-control", "no-store").send({ error: "Page not saved." });
     return reply.header("content-type", mimeForFile(file)).header("cache-control", "public, max-age=604800, immutable").send(createReadStream(file));
   });
 
@@ -2271,23 +2320,19 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     }
   });
 
-  // One page image, proxied so the engine never has to be reachable from the reading device.
-  app.get<{ Params: { manga: string; chapter: string; page: string } }>(
+  // One page image, proxied so the engine never has to be reachable from the reading device. A retry names its
+  // chapter (?retry=N&chapter=<id>), which refreshes the chapter's image links first.
+  app.get<{ Params: { manga: string; chapter: string; page: string }; Querystring: { retry?: string; chapter?: string } }>(
     "/api/read/:manga/:chapter/:page",
     async (req, reply) => {
       const { manga, chapter, page } = req.params;
       if (![manga, chapter, page].every((v) => /^\d+$/.test(v))) return reply.code(400).send({ error: "Bad address." });
-      try {
-        const res = await engineFile(config, `/api/v1/manga/${manga}/chapter/${chapter}/page/${page}`, fetchImpl);
-        if (!res.ok) return reply.code(404).send({ error: "Page not available." });
-        return reply
-          .header("content-type", res.headers.get("content-type") ?? "image/jpeg")
-          .header("cache-control", "public, max-age=604800, immutable")
-          .send(Buffer.from(await res.arrayBuffer()));
-      } catch (err) {
-        req.log.error(err);
-        return reply.code(502).send({ error: "Page unavailable." });
-      }
+      const chapterId = req.query.retry && /^\d+$/.test(req.query.chapter ?? "") ? Number(req.query.chapter) : null;
+      const image =
+        (chapterId !== null ? await refreshedPage(chapterId, Number(page), (id) => id === Number(manga)) : null) ??
+        (await pageImage(manga, chapter, page));
+      if (!image) return reply.code(502).header("cache-control", "no-store").send({ error: "Page unavailable." });
+      return sendPage(reply, image);
     },
   );
 
