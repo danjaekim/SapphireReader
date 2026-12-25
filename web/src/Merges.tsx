@@ -94,7 +94,7 @@ export function CompareSheet({ a, b, onMerged, onClose }: { a: CompareSide; b: C
     if (shared === null || !data[0] || !data[1]) return;
     setPreviewBusy(true);
     try {
-      const pages = await Promise.all(shared.ids.map((id) => chapterPages(id).then((r) => r.pages, () => null)));
+      const pages = await Promise.all(shared.ids.map((id, i) => chapterPages(data[i]!.manga.id, id).then((r) => r.pages, () => null)));
       // Skip a credits page at the start when there's more to see.
       setTimeout(() => document.querySelector(".comparePageNav")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
       setPreview({ number: shared.number, label: shared.label, pages, index: Math.min(1, Math.max(0, Math.min(...pages.map((p) => (p?.length ?? 1) - 1)))) });

@@ -138,6 +138,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     if (running) return running;
     const job = fetchChapterList(config, mangaId, fetchImpl).then((value) => {
       chapterCache.set(mangaId, { at: Date.now(), value });
+      syncReading(mangaId, value);
       return value;
     });
     chaptersInFlight.set(mangaId, job);
@@ -145,6 +146,43 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     job.then(done, done);
     return job;
   }
+
+  /** The chapter list from the source, or the engine's saved copy when the source can't be reached. */
+  async function chaptersOrSaved(mangaId: number): Promise<ChapterInfo[]> {
+    try {
+      return await chaptersFor(mangaId);
+    } catch (err) {
+      const saved = await fetchStoredChapters(config, mangaId, fetchImpl).catch(() => [] as ChapterInfo[]);
+      if (saved.length === 0) throw err;
+      return saved;
+    }
+  }
+
+  /**
+   * Lines your reading up with a chapter list. Read chapters are kept by number as well as by id, because ids
+   * don't last: another source has its own, and the engine hands out new ones when a site changes its chapter
+   * addresses. Chapters whose number you've read count as read here, your place follows its chapter to the new
+   * id, and moves on to the furthest one read elsewhere. Needs no source site.
+   */
+  function syncReading(id: number, chapters: ChapterInfo[]): void {
+    if (chapters.length === 0) return;
+    const doneHere = new Set(store.readChapterIds(id));
+    store.recordReadNumbers(id, chapters.filter((c) => doneHere.has(c.id)).map((c) => c.chapterNumber), true);
+    const carried = store.applyReadFromOtherSources(id, chapters);
+    const p = store.getProgress(id);
+    if (p && !chapters.some((c) => c.id === p.chapterId)) {
+      const now = sameNumber(id, chapters, p.chapterNumber);
+      if (now) store.moveProgressTo(id, now.id);
+    }
+    if (carried.length === 0 || !store.inLibrary(id)) return;
+    const furthest = carried.reduce((a, b) => (b.chapterNumber > a.chapterNumber ? b : a));
+    if (!p || furthest.chapterNumber > p.chapterNumber) {
+      store.saveProgress(id, { chapterId: furthest.id, chapterNumber: furthest.chapterNumber, chapterName: furthest.name, pageIndex: 0, pageOffset: 0, finished: true });
+    }
+  }
+  /** The chapter with this number, in the copy shown for the series. */
+  const sameNumber = (mangaId: number, chapters: ChapterInfo[], number: number) =>
+    number < 0 ? undefined : oneCopyEach(chapters, store.getSetting(`chapter_copies.${mangaId}`)).find((c) => c.chapterNumber === number);
 
   // Series details come from the source site too (and the reader asks for them on every chapter),
   // so keep them for a while. The library check and an explicit refresh bypass this.
@@ -1648,6 +1686,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
   const reasonOf = (err: unknown): string => {
     const m = err instanceof Error ? err.message : String(err);
     const cut = m.search(/\s(?:at\s|java\.|kotlin|Caused by)/);
+    if (/cloudflare/i.test(m)) return "Cloudflare blocked the request.";
     return (cut > 0 ? m.slice(0, cut) : m).replace(/^Exception while fetching data \([^)]*\)\s*:\s*/, "").trim().slice(0, 200);
   };
 
@@ -2078,21 +2117,11 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
         store.setGenres(id, manga.genre);
       }
       store.recordSeriesMeta(id, manga.title, manga.sourceName, adult);
-      // Reading done before this existed (or on this source) is remembered by chapter number so other sources can pick it up.
-      const doneHere = new Set(store.readChapterIds(id));
-      store.recordReadNumbers(id, chapters.filter((c) => doneHere.has(c.id)).map((c) => c.chapterNumber), true);
-      // Chapters already read on another source of this series count as read here too, and move your place forward.
-      const carried = store.applyReadFromOtherSources(id, chapters);
-      if (carried.length > 0 && store.inLibrary(id)) {
-        const furthest = carried.reduce((a, b) => (b.chapterNumber > a.chapterNumber ? b : a));
-        const p = store.getProgress(id);
-        if (!p || furthest.chapterNumber > p.chapterNumber) {
-          store.saveProgress(id, { chapterId: furthest.id, chapterNumber: furthest.chapterNumber, chapterName: furthest.name, pageIndex: 0, pageOffset: 0, finished: true });
-        }
-      }
+      // After the title is known: reading is matched by it.
+      syncReading(id, chapters);
       // Whatever got marked read some other way (another source, a missed save), its saved copy can go.
       if (store.inLibrary(id)) autoDeleteFor(id);
-    }
+    } else syncReading(id, chapters);
     return {
       // Shown under a merged series' primary name; the source's own name stays in sourceTitle.
       manga: { ...manga, title: displayTitle(manga.title), description },
@@ -2164,6 +2193,13 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
 
   // Drops every chapter still waiting in the NAS queue (the one downloading now finishes).
   app.delete("/api/downloads/queue", async () => ({ cleared: store.clearQueuedDownloads() }));
+
+  // Cancels one series' downloads: the waiting ones and the one downloading now. Saved chapters stay.
+  app.delete<{ Params: { id: string } }>("/api/manga/:id/downloads/queue", async (req, reply) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 0) return reply.code(400).send({ error: "Bad id." });
+    return { cancelled: downloader.cancelSeries(id) };
+  });
 
   /**
    * The queue at a glance while it's working: this run's chapters done and failed, the one downloading now with
@@ -2307,15 +2343,43 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
   app.get<{ Params: { id: string } }>("/api/chapters/:id/pages", async (req, reply) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id < 0) return reply.code(400).send({ error: "Bad id." });
+    const unlocked = gate.unlocked(req.headers.cookie);
+    const fromDisk = (d: DownloadRow) => ({ pages: Array.from({ length: d.pages }, (_, i) => `/api/dl/${d.chapterId}/${i}`), downloaded: true });
     const saved = store.getDownload(id);
-    if (saved?.adult && !gate.unlocked(req.headers.cookie)) return reply.code(403).send({ error: "18+ mode is locked." });
-    if (saved?.status === "done" && saved.pages > 0) {
-      return { pages: Array.from({ length: saved.pages }, (_, i) => `/api/dl/${id}/${i}`), downloaded: true };
+    if (saved?.adult && !unlocked) return reply.code(403).send({ error: "18+ mode is locked." });
+    if (saved?.status === "done" && saved.pages > 0) return fromDisk(saved);
+    // Which chapter of which series this is: your saved place knows, even for an id the engine has since replaced.
+    const place = store.progressAt(id);
+    if (place && (unlocked || !store.knownAdult(place.mangaId))) {
+      const stored = await fetchStoredChapters(config, place.mangaId, fetchImpl).catch(() => [] as ChapterInfo[]);
+      if (stored.length > 0 && !stored.some((c) => c.id === id)) {
+        const now = sameNumber(place.mangaId, stored, place.chapterNumber);
+        syncReading(place.mangaId, stored);
+        // The reader goes on to the chapter's current id.
+        if (now) return { pages: [], movedTo: now.id };
+      }
     }
     try {
       return { pages: await fetchPageUrls(config, id, fetchImpl) };
     } catch (err) {
       req.log.error(err);
+      // The source is out of reach: another copy of this chapter saved on the NAS will do.
+      let known = place ? { mangaId: place.mangaId, chapterNumber: place.chapterNumber } : null;
+      for (const [mangaId, c] of chapterCache) {
+        if (known) break;
+        const hit = c.value.find((x) => x.id === id);
+        if (hit) known = { mangaId, chapterNumber: hit.chapterNumber };
+      }
+      const wanted = Number(req.headers["x-sapphire-series"]);
+      if (!known && Number.isInteger(wanted) && wanted > 0) {
+        const hit = (await fetchStoredChapters(config, wanted, fetchImpl).catch(() => [] as ChapterInfo[])).find((x) => x.id === id);
+        if (hit) known = { mangaId: wanted, chapterNumber: hit.chapterNumber };
+      }
+      const other =
+        known && known.chapterNumber >= 0
+          ? store.downloads(unlocked, known.mangaId).find((d) => d.status === "done" && d.pages > 0 && d.chapterNumber === known!.chapterNumber)
+          : undefined;
+      if (other) return fromDisk(other);
       return reply.code(502).send({ error: "Couldn't load this chapter's pages from the source." });
     }
   });
@@ -2521,13 +2585,16 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
 
   /** Frees NAS space: removes every downloaded chapter of a series that you've read, the last one you finished too (Dan, Nov 25). */
   function autoDeleteFor(mangaId: number): number {
-    const read = new Set(store.readChapterIds(mangaId));
+    const readIds = new Set(store.readChapterIds(mangaId));
+    // By number too: a download made under an id the engine has since replaced is still that chapter.
+    const readNumbers = store.readNumbersOf(mangaId);
+    const read = { has: (d: DownloadRow) => readIds.has(d.chapterId) || (d.chapterNumber >= 0 && readNumbers.has(d.chapterNumber)) };
     // A failed download of a chapter you've read has nothing left to retry, whatever the auto-delete setting.
-    for (const d of store.downloads(true, mangaId)) if (d.status === "failed" && read.has(d.chapterId)) downloader.remove(d.chapterId);
+    for (const d of store.downloads(true, mangaId)) if (d.status === "failed" && read.has(d)) downloader.remove(d.chapterId);
     if (!automation().autoDelete) return 0;
     let removed = 0;
     for (const d of store.downloads(true, mangaId)) {
-      if (d.status === "done" && read.has(d.chapterId)) {
+      if (d.status === "done" && read.has(d)) {
         downloader.remove(d.chapterId);
         removed++;
       }
@@ -2835,8 +2902,12 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
       return reply.code(400).send({ error: "Send chapterIds and read." });
     }
     try {
-      const chapters = await chaptersFor(id);
-      const marked = chapters.filter((c) => (chapterIds as number[]).includes(c.id));
+      // Marking needs no source site: the saved list will do when it can't be reached.
+      const chapters = await chaptersOrSaved(id);
+      const picked = chapters.filter((c) => (chapterIds as number[]).includes(c.id));
+      // Unread goes for every copy of the chapter, or the other copy's mark would bring it back.
+      const numbers = new Set(picked.map((c) => c.chapterNumber).filter((n) => n >= 0));
+      const marked = read ? picked : chapters.filter((c) => picked.includes(c) || numbers.has(c.chapterNumber));
       store.setChaptersRead(id, marked.map((c) => c.id), read);
       store.recordReadNumbers(id, marked.map((c) => c.chapterNumber), read);
       if (read && marked.length > 0) {

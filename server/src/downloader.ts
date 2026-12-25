@@ -26,6 +26,8 @@ export class Downloader {
   private running: Promise<void> | null = null;
   /** Page progress of the chapter being downloaded now; kept in memory only. */
   private live = new Map<number, DownloadProgress>();
+  /** The chapter being downloaded now, and how to stop it. */
+  private active: { chapterId: number; mangaId: number; stop: AbortController } | null = null;
   /** The run of downloads since the queue was last empty: for the overall bar and time left. */
   private batchState: { startedAt: string; done: number; failed: number; adultDone: number; adultFailed: number; ms: number[] } | null = null;
 
@@ -92,43 +94,66 @@ export class Downloader {
       this.live.set(row.chapterId, { done: 0, total: null, lastAt: new Date().toISOString() });
       this.batchState ??= { startedAt: new Date().toISOString(), done: 0, failed: 0, adultDone: 0, adultFailed: 0, ms: [] };
       const began = Date.now();
+      const stop = new AbortController();
+      this.active = { chapterId: row.chapterId, mangaId: row.mangaId, stop };
       try {
-        const { pages, bytes } = await this.fetchChapter(row.mangaId, row.chapterId);
+        // A slow source can sit on the page list for most of a minute; cancelling doesn't wait for it.
+        const stopped = new Promise<never>((_, reject) => stop.signal.addEventListener("abort", () => reject(new Error("cancelled")), { once: true }));
+        const { pages, bytes } = await Promise.race([this.fetchChapter(row.mangaId, row.chapterId, stop.signal), stopped]);
+        stop.signal.throwIfAborted();
         this.store.setDownloadState(row.chapterId, { status: "done", pages, bytes });
         this.batchState.done++;
         if (row.adult) this.batchState.adultDone++;
         this.batchState.ms.push(Date.now() - began);
       } catch (err) {
         rmSync(this.chapterDir(row.mangaId, row.chapterId), { recursive: true, force: true });
+        // Cancelled: its record is already gone (or it has been queued again since, and waits its turn).
+        if (stop.signal.aborted) continue;
         this.log?.warn(err, `download of chapter ${row.chapterId} failed`);
         this.store.setDownloadState(row.chapterId, { status: "failed", error: err instanceof Error ? err.message : "unknown error" });
         this.batchState.failed++;
         if (row.adult) this.batchState.adultFailed++;
       } finally {
+        this.active = null;
         this.live.delete(row.chapterId);
       }
     }
   }
 
-  private async fetchChapter(mangaId: number, chapterId: number): Promise<{ pages: number; bytes: number }> {
+  /** Drops a series' waiting chapters and stops the one downloading now; returns how many were dropped. */
+  cancelSeries(mangaId: number): number {
+    let cancelled = this.store.clearQueuedDownloads(mangaId);
+    if (this.active?.mangaId === mangaId && !this.active.stop.signal.aborted) {
+      this.store.deleteDownload(this.active.chapterId);
+      this.active.stop.abort();
+      cancelled++;
+    }
+    if (this.store.downloads(true, mangaId).length === 0) rmSync(join(this.root, String(mangaId)), { recursive: true, force: true });
+    return cancelled;
+  }
+
+  private async fetchChapter(mangaId: number, chapterId: number, stop: AbortSignal): Promise<{ pages: number; bytes: number }> {
     // The page list gives engine addresses like /api/read/<manga>/<chapter index>/<page>.
     const urls = await fetchPageUrls(this.config, chapterId, this.fetchImpl);
+    stop.throwIfAborted();
     if (urls.length === 0) throw new Error("the source returned no pages");
     const live = this.live.get(chapterId);
     if (live) Object.assign(live, { total: urls.length, lastAt: new Date().toISOString() });
     const dir = this.chapterDir(mangaId, chapterId);
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
-    await this.saveCover(mangaId);
+    await this.saveCover(mangaId, stop);
 
     let bytes = 0;
     let next = 0;
     const worker = async () => {
       for (let i = next++; i < urls.length; i = next++) {
+        stop.throwIfAborted();
         const m = /^\/api\/read\/(\d+)\/(\d+)\/(\d+)$/.exec(urls[i])!;
         const res = await engineFile(this.config, `/api/v1/manga/${m[1]}/chapter/${m[2]}/page/${m[3]}`, this.fetchImpl);
         if (!res.ok) throw new Error(`page ${i + 1} answered ${res.status}`);
         const buf = Buffer.from(await res.arrayBuffer());
+        stop.throwIfAborted();
         if (buf.length === 0) throw new Error(`page ${i + 1} was empty`);
         const ext = EXT[(res.headers.get("content-type") ?? "").split(";")[0]] ?? "jpg";
         writeFileSync(join(dir, `${i}.${ext}`), buf);
@@ -140,13 +165,14 @@ export class Downloader {
     return { pages: urls.length, bytes };
   }
 
-  private async saveCover(mangaId: number): Promise<void> {
+  private async saveCover(mangaId: number, stop: AbortSignal): Promise<void> {
     if (this.coverFile(mangaId)) return;
     try {
       const res = await engineFile(this.config, `/api/v1/manga/${mangaId}/thumbnail`, this.fetchImpl);
       if (!res.ok) return;
       const ext = EXT[(res.headers.get("content-type") ?? "").split(";")[0]] ?? "jpg";
-      writeFileSync(join(this.root, String(mangaId), `cover.${ext}`), Buffer.from(await res.arrayBuffer()));
+      const cover = Buffer.from(await res.arrayBuffer());
+      if (!stop.aborted) writeFileSync(join(this.root, String(mangaId), `cover.${ext}`), cover);
     } catch {
       /* a missing cover isn't worth failing the chapter */
     }

@@ -295,6 +295,24 @@ could show its end and be marked read halfway through. "Next" on the end screen 
 (Fix, Nov 23: before this, moving to the next chapter within 2 seconds of reaching the end
 dropped the save, so chapters read straight through were often left unread and their downloads kept.)
 
+Chapter ids don't last (Dan, Dec 25: a series he was one chapter behind on showed "154 unread of 154"). The engine
+gives chapters new ids when a site changes their addresses, and read marks and the saved place are kept by id. So
+`syncReading` (`app.ts`) lines reading up with every chapter list Sapphire gets, by number: chapters whose number is in
+`read_numbers` count as read, and the place moves to its chapter's current id (`moveProgressTo`). It runs on the saved
+copy of the series too, not just the live answer, so a source that's down doesn't hide what you've read. That the ids
+changed on Dan's MangaFire listing is inferred from his screenshots, not seen in the data. Marking read/unread falls
+back to the engine's saved list when the source is down (`chaptersOrSaved`), and marking unread covers every copy of the chapter.
+
+The series page counts unread like the library: chapters past the furthest one finished (or the one you're on).
+Earlier ones without a mark (say an extra 10.5 another source doesn't have) are listed as "N earlier chapters aren't
+marked read" and keep their open circle.
+
+Opening a chapter (`GET /api/chapters/:id/pages`): the NAS copy, else the source. If the id is your saved place but the
+engine has replaced it, the answer is `{ pages: [], movedTo }` and the reader goes to the new id. If the source fails, a
+copy of the same chapter number saved on the NAS (another copy, or under an old id) is used; the reader names its series
+in the `x-sapphire-series` header for this. "Try again" on the whole-chapter error asks for the pages again (it used to
+reload through a link, which did nothing on the iPhone app).
+
 Failed pages (Dan, Dec 23: "Try again" never worked). It used to ask the engine for the same page again, which
 kept failing when the image link the engine holds had expired, or when the page came from a NAS download that
 auto-delete had removed while the chapter was open. Now a retry (`/api/read/…?retry=N&chapter=<id>`) fetches the chapter's
@@ -514,6 +532,11 @@ offline chapters use Cache Storage and the service worker, and only work over ht
   page. The series page shows one bar for the NAS chapter in progress (with how many wait) and one for saving to this
   device (`saveManyOffline` reports pages through `onPage`); chapter rows show the NAS percentage; Downloads shows a
   bar per downloading chapter.
+- *Download unread / Cancel* (Dan, Dec 25: tapped Download all by mistake, it queued the whole series and couldn't be
+  stopped): "Download all" is gone from the series page; **Download unread (N)** takes only chapters past the furthest
+  one read (on a series not started, that's all of them). Older ones can still be ticked and downloaded. While a series
+  has downloads waiting or running, **Cancel all** sits beside its progress bar (`DELETE /api/manga/:id/downloads/queue`,
+  `Downloader.cancelSeries`): it drops the waiting ones and stops the current one at once; saved chapters stay.
 - *Queue overview* (Dan, Dec 5, mock A): while the NAS queue works, Downloads opens with a summary card ("3 of 12"
   chapters, overall bar counting the current chapter's pages, time left from the last 5 chapters' average, Waiting /
   Series / Failed), the chapter downloading now with its page bar, and Up next in queue order (4 shown, "+ N more", Clear
@@ -684,6 +707,8 @@ Keep this list current: add items when they come up, remove them when done or dr
 - For you deep rows and AniList "also liked" rows on real sources.
 - Reader resuming on first open and offline (Dec 18): checked in Playwright with a slow fake series answer,
   not yet on Dan's phone.
+- Reading matched to new chapter ids, and opening a chapter from another NAS copy while MangaFire is blocked by
+  Cloudflare (Dec 25): checked against a fake engine and in Playwright, not yet on Dan's NAS.
 - Page retry with refreshed links (Dec 23): tested against a fake engine; that expired links are what failed on
   Dan's sources is an inference. It relies on the engine's `fetchChapterPages` storing fresh links each time.
 - MangaUpdates recommendations through MangaBaka (`?schema=full` and the `response` field names) and the

@@ -51,7 +51,9 @@ export async function saveOffline(mangaId: number, chapterId: number, pages: str
   const cache = await caches.open(CACHE);
   // Ask the browser not to clear these when space runs low.
   await navigator.storage?.persist?.().catch(() => false);
-  const series = await fetch(`/api/manga/${mangaId}`);
+  // A chapter already on the NAS can be saved while its source is out of reach, with the engine's saved copy of the series.
+  let series = await fetch(`/api/manga/${mangaId}`);
+  if (!series.ok) series = await fetch(`/api/manga/${mangaId}/saved`);
   if (!series.ok) throw new Error("Couldn't load the series.");
   const data = (await series.clone().json()) as { manga: { title: string }; adult?: boolean; chapters: { id: number; chapterNumber: number; name: string }[] };
   await cache.put(`/api/manga/${mangaId}`, series);
@@ -90,7 +92,8 @@ export async function saveManyOffline(
   for (const id of chapterIds) {
     if (!(await isSaved(id))) {
       onPage?.({ done: 0, total: null, lastAt: new Date().toISOString() });
-      const { pages } = await chapterPages(id);
+      const { pages } = await chapterPages(mangaId, id);
+      if (pages.length === 0) throw new Error("That chapter has moved at the source. Reopen the series and try again.");
       onPage?.({ done: 0, total: pages.length, lastAt: new Date().toISOString() });
       await saveOffline(mangaId, id, pages, (n) => onPage?.({ done: n, total: pages.length, lastAt: new Date().toISOString() }));
     }

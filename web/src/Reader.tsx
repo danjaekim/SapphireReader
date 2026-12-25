@@ -30,6 +30,8 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
   }, [rawData, chapterId]);
   const [pages, setPages] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // "Try again" on a chapter that didn't open asks for its pages again.
+  const [attempt, setAttempt] = useState(0);
   const [current, setCurrent] = useState(0);
   // Pages that failed to load: negative = showing "Try again"; positive = retry attempt number (the server gets
   // fresh image links for a retry). The first retry happens by itself.
@@ -73,11 +75,19 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
     setAtEnd(false);
     setChrome(false);
     window.scrollTo(0, 0);
-    chapterPages(chapterId).then(
-      (r) => setPages(r.pages),
-      (e: unknown) => setError(e instanceof Error ? e.message : "Couldn't load this chapter."),
+    let stale = false;
+    chapterPages(mangaId, chapterId).then(
+      (r) => {
+        if (stale) return;
+        if (r.movedTo) replaceHash(readHref(mangaId, r.movedTo, startPage));
+        else setPages(r.pages);
+      },
+      (e: unknown) => !stale && setError(e instanceof Error ? e.message : "Couldn't load this chapter."),
     );
-  }, [chapterId]);
+    return () => {
+      stale = true;
+    };
+  }, [mangaId, chapterId, attempt]);
 
   const paged = prefs.mode === "paged";
   const rtl = paged && prefs.direction === "rtl";
@@ -297,13 +307,13 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
 
   // Warm the next chapter's page list, and near the end of this one, its first pages.
   useEffect(() => {
-    if (pages && next) chapterPages(next.id).catch(() => {});
+    if (pages && next) chapterPages(mangaId, next.id).catch(() => {});
   }, [pages, next?.id]);
   const warmed = useRef<number | null>(null);
   useEffect(() => {
     if (!pages || !next || warmed.current === next.id || current < pages.length - 4) return;
     warmed.current = next.id;
-    chapterPages(next.id).then((r) => r.pages.slice(0, 3).forEach((src) => (new Image().src = src)), () => {});
+    chapterPages(mangaId, next.id).then((r) => r.pages.slice(0, 3).forEach((src) => (new Image().src = src)), () => {});
   }, [current, pages, next?.id]);
   // Paged: keep the next two pages ready.
   useEffect(() => {
@@ -406,9 +416,13 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
       </header>
 
       {error && (
-        <p className="bad">
-          {error} <a href={readHref(mangaId, chapterId)} onClick={() => window.location.reload()}>Try again</a>
-        </p>
+        <div className="readerError" role="alert">
+          <p className="bad">{error}</p>
+          <div className="readerErrorActions">
+            <button type="button" className="button" onClick={(e) => { e.stopPropagation(); setAttempt((n) => n + 1); }}>Try again</button>
+            <a className="button secondary" href={seriesHref(mangaId)} onClick={(e) => { e.preventDefault(); backTo(seriesHref(mangaId)); }}>Back to the series</a>
+          </div>
+        </div>
       )}
       {!pages && !error && (
         <div className="readerLoading">

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { queueDownloads, seriesDownloads, type DownloadState, type SeriesData } from "./api";
+import { cancelSeriesDownloads, queueDownloads, seriesDownloads, type DownloadState, type SeriesData } from "./api";
 
 /** Download status of one series' chapters; refreshes every couple of seconds while anything is in progress. */
 export function useSeriesDownloads(mangaId: number) {
@@ -40,5 +40,13 @@ export function useSeriesDownloads(mangaId: number) {
     [],
   );
 
-  return { states, download };
+  /** Stops this series' downloads; returns how many chapters were dropped. */
+  const cancel = useCallback(async () => {
+    const { cancelled } = await cancelSeriesDownloads(mangaId);
+    setStates((s) => Object.fromEntries(Object.entries(s).filter(([, d]) => d.status !== "queued" && d.status !== "downloading")));
+    setTick((t) => t + 1);
+    return cancelled;
+  }, [mangaId]);
+
+  return { states, download, cancel };
 }

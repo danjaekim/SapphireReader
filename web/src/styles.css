@@ -1077,10 +1077,11 @@ a.tagOpt { display: inline-flex; align-items: center; text-decoration: none; }
 .skelGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 12px; }
 .skelGrid > div { display: flex; flex-direction: column; gap: 8px; }
 .skelCard { width: 100%; aspect-ratio: 2 / 3; }
-.checkingSource { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; font-weight: 400; }
-.miniSpin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent, #3b82f6); animation: miniSpin 0.8s linear infinite; }
+.checkingSource { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; }
+.skippedNote { margin: 6px 0 0; }
+.miniSpin { flex: none; box-sizing: border-box; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent, #3b82f6); animation: miniSpin 0.8s linear infinite; }
 @keyframes miniSpin { to { transform: rotate(360deg); } }
-.staleNote { margin: 6px 0 0; }
+.staleNote { margin: 6px 0 0; overflow-wrap: anywhere; }
 @media (max-width: 900px) {
   .skeletonPage .skelCover { width: min(150px, 40vw); align-self: center; }
 }
@@ -1155,6 +1156,18 @@ a.bakaTag:hover { border-color: var(--accent); }
 @keyframes dlSlide { from { left: -30%; } to { left: 100%; } }
 @media (prefers-reduced-motion: reduce) { .dlProgressBar.waiting i { animation: none; left: 0; opacity: 0.5; } }
 .seriesDlProgress { margin: 8px 0 0; }
+.seriesDlRow { display: flex; align-items: center; gap: 12px; margin: 8px 0 0; }
+.seriesDlRow > :first-child { flex: 1; min-width: 0; }
+.seriesDlRow .button { flex: none; }
+.readerError { display: grid; justify-items: center; align-content: center; gap: 16px; min-height: 100dvh; box-sizing: border-box; padding: 24px; text-align: center; }
+.readerError p { margin: 0; }
+.readerErrorActions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+/* Phones: the heading gets its own line, the find box and sort button share the next. */
+@media (max-width: 600px) {
+  .seriesChapters .chapterHead { flex-wrap: wrap; gap: 10px; }
+  .seriesChapters .chapterHead h3, .seriesChapters .chapterTools { flex: 1 0 100%; }
+  .seriesChapters .chapterTools .jump { flex: 1; min-width: 0; }
+}
 .extRow .dlProgress { flex: 1; max-width: 260px; }
 .dlState.count { font-size: 12px; font-variant-numeric: tabular-nums; }
 .copyChips { align-items: center; margin: 8px 0 0; }

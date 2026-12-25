@@ -61,8 +61,8 @@ const deviceHeaders = (): Record<string, string> => {
   return id ? { "x-sapphire-device": id } : {};
 };
 
-export async function getJson<T>(url: string): Promise<T> {
-  const res = await apiFetch(url, { headers: deviceHeaders() });
+export async function getJson<T>(url: string, headers: Record<string, string> = {}): Promise<T> {
+  const res = await apiFetch(url, { headers: { ...deviceHeaders(), ...headers } });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
     const b = body as { error?: string; detail?: string };
@@ -254,8 +254,12 @@ function withPendingPlace(mangaId: number, d: SeriesData): SeriesData {
 export const series = (mangaId: number) => getJson<SeriesData>(`/api/manga/${mangaId}`).then((d) => withPendingPlace(mangaId, d));
 /** The series as the engine saved it last time: fast, no source site involved, may miss the newest chapters. */
 export const seriesSaved = (mangaId: number) => getJson<SeriesData>(`/api/manga/${mangaId}/saved`).then((d) => withPendingPlace(mangaId, d));
-export const chapterPages = (chapterId: number) =>
-  getJson<{ pages: string[] }>(`/api/chapters/${chapterId}/pages`);
+/**
+ * A chapter's pages. `movedTo` instead: the source gave the chapter a new id since; open that one. The series goes
+ * along as a header (not in the address, which is the key of the copy saved on this device).
+ */
+export const chapterPages = (mangaId: number, chapterId: number) =>
+  getJson<{ pages: string[]; movedTo?: number }>(`/api/chapters/${chapterId}/pages`, { "x-sapphire-series": String(mangaId) });
 
 export interface BrowseResult extends SearchResult {
   skipped: string[];
@@ -553,6 +557,8 @@ export interface QueueOverview {
   etaMs: number | null;
 }
 export const downloads = () => getJson<{ items: DownloadRow[]; totalBytes: number; queue: QueueOverview | null }>("/api/downloads");
+/** Stops one series' downloads: the waiting chapters and the one in progress. */
+export const cancelSeriesDownloads = (mangaId: number) => send("DELETE", `/api/manga/${mangaId}/downloads/queue`) as Promise<{ cancelled: number }>;
 export const clearQueue = () => send("DELETE", "/api/downloads/queue");
 export const seriesDownloads = (mangaId: number) => getJson<{ items: DownloadState[] }>(`/api/manga/${mangaId}/downloads`);
 export const removeDownload = (chapterId: number) => send("DELETE", `/api/downloads/${chapterId}`);

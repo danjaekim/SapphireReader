@@ -62,7 +62,7 @@ function OneChapter({ mangaId, chapter, read, state, onMark, onDownload, onPages
     setPages(null);
     setFailed(false);
     onPages(null);
-    chapterPages(chapter.id).then(
+    chapterPages(mangaId, chapter.id).then(
       (r) => { if (!cancelled) { setPages(r.pages); onPages(r.pages.length); } },
       () => { if (!cancelled) { setFailed(true); onPages(-1); } },
     );
@@ -380,7 +380,7 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
   }, []);
   const [offer, setOffer] = useState<{ label: string; ids: number[] } | null>(null);
 
-  const { states, download } = useSeriesDownloads(mangaId);
+  const { states, download, cancel } = useSeriesDownloads(mangaId);
   const [similarGroups, setSimilarGroups] = useState<SeriesGroup[] | null>(null);
   const [basedOn, setBasedOn] = useState<string[]>([]);
   // Listings Similar found that look like this same series: offered as a merge instead of a recommendation.
@@ -658,8 +658,31 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
   const about = { ...rawAbout, body: rawAbout.body.replace(/(\*\*|__)(.+?)\1/g, "$2") };
   // A tidied title keeps the full one (with its circle, artist and tags) at the front of the other names.
   const fullTitles = data && tidyTitle(data.manga.title) !== data.manga.title ? [data.manga.title, ...about.altTitles] : about.altTitles;
-  const unread = data ? data.chapters.filter((c) => !readIds.has(c.id) && states[c.id]?.status !== "done") : [];
-  const notSaved = data ? data.chapters.filter((c) => !states[c.id] || states[c.id].status === "failed") : [];
+  // Same rule as the library: everything up to the furthest chapter you've finished (or are on) is behind you,
+  // marked or not. "Unread" is what comes after it.
+  const place = data?.progress;
+  const doneThrough = data
+    ? Math.max(
+        place ? (readIds.has(place.chapterId) ? place.chapterNumber : place.chapterNumber - 1e-6) : -Infinity,
+        ...data.chapters.filter((c) => readIds.has(c.id)).map((c) => c.chapterNumber),
+      )
+    : -Infinity;
+  const unmarked = data ? data.chapters.filter((c) => !readIds.has(c.id)) : [];
+  const unread = offline ? unmarked : unmarked.filter((c) => doneThrough < 0 || c.chapterNumber > doneThrough);
+  const skipped = unmarked.length - unread.length;
+  const toDownload = unread.filter((c) => !states[c.id] || states[c.id].status === "failed");
+  const [cancelling, setCancelling] = useState(false);
+  async function cancelDownloads() {
+    setCancelling(true);
+    try {
+      const n = await cancel();
+      toast(`Cancelled ${n} download${n === 1 ? "" : "s"}.`);
+    } catch {
+      toastError("Couldn't cancel the downloads. Try again.");
+    } finally {
+      setCancelling(false);
+    }
+  }
   const onDevice = new Set((deviceSaved ?? []).map((c) => c.chapterId));
   // The next unread chapters from your place on, not yet on this device.
   const nextForPhone = data
@@ -1230,12 +1253,7 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
                     {offline ? "On this device" : "Chapters"}{" "}
                     {data.chapters.length > 0 && (
                       <span className="muted small">
-                        {data.chapters.filter((c) => !readIds.has(c.id)).length} unread of {data.chapters.length}
-                      </span>
-                    )}
-                    {refreshing && !offline && (
-                      <span className="checkingSource muted small" role="status">
-                        <span className="miniSpin" aria-hidden="true" /> Checking {data.manga.sourceName ?? "the source"} for new chapters…
+                        {unread.length} unread of {data.chapters.length}
                       </span>
                     )}
                   </h3>
@@ -1269,6 +1287,15 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
                     </button>
                   </div>
                 </div>
+                {refreshing && !offline && (
+                  <p className="checkingSource muted small" role="status">
+                    <span className="miniSpin" aria-hidden="true" />
+                    <span>Checking {data.manga.sourceName ?? "the source"} for new chapters…</span>
+                  </p>
+                )}
+                {skipped > 0 && !offline && (
+                  <p className="muted small skippedNote">{skipped} earlier chapter{skipped === 1 ? " isn't" : "s aren't"} marked read.</p>
+                )}
                 {copyChoices.length > 0 && !offline && (
                   <div className="chips copyChips" role="radiogroup" aria-label="Which copy of each chapter to show">
                     <span className="muted small">Copies:</span>
@@ -1326,32 +1353,36 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
                   </p>
                 ) : (
                   <div className="actions dlActions">
-                    <button type="button" className="button small secondary" disabled={notSaved.length === 0} onClick={() => download(data.manga, notSaved)}>
-                      Download all{notSaved.length ? ` (${notSaved.length})` : ""}
-                    </button>
                     <button
                       type="button"
                       className="button small secondary"
-                      disabled={unread.filter((c) => !states[c.id]).length === 0}
-                      onClick={() => download(data.manga, unread.filter((c) => !states[c.id] || states[c.id].status === "failed"))}
+                      disabled={toDownload.length === 0}
+                      onClick={() => download(data.manga, toDownload)}
                     >
-                      Download unread
+                      Download unread{toDownload.length ? ` (${toDownload.length})` : ""}
                     </button>
                     {offlineSupported() && (
                       <button type="button" className="button small secondary" disabled={!!phoneSaving || nextForPhone.length === 0} onClick={() => void saveToPhone(nextForPhone.map((c) => c.id))}>
                         {phoneLabel ?? `📱 Save next ${nextForPhone.length || 5} to phone`}
                       </button>
                     )}
-                    {working > 0 && !current && <span className="muted">Downloading {working} chapter{working === 1 ? "" : "s"} to the NAS…</span>}
                     {data.chapters.length > 1 && <span className="muted small selHint">Tick chapters to act on several at once; shift-click selects a range.</span>}
                   </div>
                 )}
-                {current && !offline && (
-                  <ProgressBar
-                    className="seriesDlProgress"
-                    label={`To the NAS: ${current.chapter ? chapterLabel(current.chapter) : "a chapter"}${working > 1 ? ` (${working - 1} more waiting)` : ""}`}
-                    progress={current.state.progress}
-                  />
+                {working > 0 && !offline && (
+                  <div className="seriesDlRow">
+                    {current ? (
+                      <ProgressBar
+                        label={`To the NAS: ${current.chapter ? chapterLabel(current.chapter) : "a chapter"}${working > 1 ? ` (${working - 1} more waiting)` : ""}`}
+                        progress={current.state.progress}
+                      />
+                    ) : (
+                      <span className="muted small">{working} chapter{working === 1 ? "" : "s"} waiting to download to the NAS</span>
+                    )}
+                    <button type="button" className="button small secondary" disabled={cancelling} onClick={() => void cancelDownloads()}>
+                      Cancel{working > 1 ? " all" : ""}
+                    </button>
+                  </div>
                 )}
                 {phoneSaving && (
                   <ProgressBar

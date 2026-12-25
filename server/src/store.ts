@@ -464,7 +464,8 @@ export class Store {
   }
 
   private readKey(mangaId: number): string | null {
-    const row = this.db.prepare("SELECT title FROM series_meta WHERE manga_id = ?").get(mangaId) as { title: string } | undefined;
+    const row = (this.db.prepare("SELECT title FROM series_meta WHERE manga_id = ?").get(mangaId) ??
+      this.db.prepare("SELECT title FROM library WHERE manga_id = ?").get(mangaId)) as { title: string } | undefined;
     return row ? normalizeTitle(row.title) || null : null;
   }
 
@@ -478,14 +479,30 @@ export class Store {
     for (const n of numbers) if (n >= 0) (read ? add.run(key, n, now) : del.run(key, n));
   }
 
+  /** The chapter numbers of this series that are read, whichever source they were read on. */
+  readNumbersOf(mangaId: number): Set<number> {
+    const key = this.readKey(mangaId);
+    if (!key) return new Set();
+    return new Set((this.db.prepare("SELECT chapter_number FROM read_numbers WHERE title_key = ?").all(key) as { chapter_number: number }[]).map((r) => r.chapter_number));
+  }
+
+  /** Points your place at the chapter's new id, keeping the page and the time you last read. */
+  moveProgressTo(mangaId: number, chapterId: number): void {
+    this.db.prepare("UPDATE progress SET chapter_id = ? WHERE manga_id = ?").run(chapterId, mangaId);
+  }
+
+  /** The series whose saved place is this chapter, if any. */
+  progressAt(chapterId: number): Progress | null {
+    const row = this.db.prepare("SELECT * FROM progress WHERE chapter_id = ?").get(chapterId) as Record<string, unknown> | undefined;
+    return row ? toProgress(row) : null;
+  }
+
   /**
    * Marks the chapters of this source that were already read on another source of the same series
    * (same title, same chapter number). Returns the chapters it newly marked.
    */
   applyReadFromOtherSources(mangaId: number, chapters: { id: number; chapterNumber: number; name: string }[]): { id: number; chapterNumber: number; name: string }[] {
-    const key = this.readKey(mangaId);
-    if (!key) return [];
-    const readNums = new Set((this.db.prepare("SELECT chapter_number FROM read_numbers WHERE title_key = ?").all(key) as { chapter_number: number }[]).map((r) => r.chapter_number));
+    const readNums = this.readNumbersOf(mangaId);
     if (readNums.size === 0) return [];
     const have = new Set(this.readChapterIds(mangaId));
     const fresh = chapters.filter((c) => c.chapterNumber >= 0 && readNums.has(c.chapterNumber) && !have.has(c.id));
@@ -1000,7 +1017,8 @@ export class Store {
   }
 
   /** Drops every chapter still waiting (not the one downloading); returns how many. */
-  clearQueuedDownloads(): number {
+  clearQueuedDownloads(mangaId?: number): number {
+    if (mangaId !== undefined) return Number(this.db.prepare("DELETE FROM downloads WHERE status = 'queued' AND manga_id = ?").run(mangaId).changes);
     return Number(this.db.prepare("DELETE FROM downloads WHERE status = 'queued'").run().changes);
   }
 
