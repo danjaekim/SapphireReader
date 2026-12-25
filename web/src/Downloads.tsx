@@ -82,7 +82,7 @@ export function Downloads({ adultOn = false }: { adultOn?: boolean }) {
         return (
           <section key={mangaId} className="card dlSeries">
             <div className="dlHead">
-              <img src={thumbnailUrl(mangaId)} alt="" width={56} height={80} loading="lazy" />
+              <img src={thumbnailUrl(mangaId, "small")} alt="" width={56} height={80} loading="lazy" />
               <div className="info">
                 <a href={seriesHref(mangaId)} className="libTitle">{tidyTitle(s.title)}</a>
                 <p className="muted">
@@ -158,7 +158,7 @@ function QueueCard({ q, onClear }: { q: QueueOverview; onClear: () => void }) {
       </div>
       {q.current && (
         <div className="card queueNow">
-          {q.current.mangaId !== null && <img src={thumbnailUrl(q.current.mangaId)} alt="" width={32} height={46} />}
+          {q.current.mangaId !== null && <img src={thumbnailUrl(q.current.mangaId, "small")} alt="" width={32} height={46} />}
           <div className="queueNowInfo">
             <strong className="clamp1">{q.current.mangaTitle ? tidyTitle(q.current.mangaTitle) : "18+ series"}</strong>
             <ProgressBar label={chLabel(q.current)} progress={q.current.progress} />
@@ -175,7 +175,7 @@ function QueueCard({ q, onClear }: { q: QueueOverview; onClear: () => void }) {
             {waiting.map((w, i) => (
               <li key={w.chapterId} className="extRow">
                 <span className="queueNum muted small">{i + 1}</span>
-                <img src={thumbnailUrl(w.mangaId)} alt="" width={26} height={38} loading="lazy" />
+                <img src={thumbnailUrl(w.mangaId, "small")} alt="" width={26} height={38} loading="lazy" />
                 <span className="queueItem">
                   <a href={seriesHref(w.mangaId)} className="clamp1">{tidyTitle(w.mangaTitle)}</a>
                   <span className="muted small">{chLabel(w)}</span>

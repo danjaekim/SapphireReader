@@ -230,7 +230,7 @@ export function CompareSheet({ a, b, onMerged, onClose }: { a: CompareSide; b: C
 function Side({ l }: { l: MergeSuggestion["a"] }) {
   return (
     <a className="mergePickSide" href={seriesHref(l.mangaId)}>
-      <img src={thumbnailUrl(l.mangaId)} alt="" loading="lazy" width={48} height={70} />
+      <img src={thumbnailUrl(l.mangaId, "small")} alt="" loading="lazy" width={48} height={70} />
       <span className="mergeInfo">
         <strong>{tidyTitle(l.title)}</strong>
         <span className="muted small">

@@ -31,7 +31,7 @@ Sources come from community Keiyoushi (Mihon/Tachiyomi) extensions. Sapphire shi
 | Remote access | Tailscale as a whole-NAS container in host network mode ([`deploy/docker-compose.tailscale.yml`](../deploy/docker-compose.tailscale.yml)). HTTPS through `tailscale serve` (README has the steps). Any published NAS port is reachable over the tailnet at `http://<nas-name>:<port>`. |
 | Image | Built by GitHub Actions ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) on every push to `main`, published to `ghcr.io/danjaekim/sapphire:latest`. Watchtower pulls it every 6 h, or at once through Settings > Update now. |
 | Repo | github.com/danjaekim/SapphireReader (public, so the version check needs no token). |
-| Data | `DATA_DIR` (`/data` in the image): `app/sapphire.db` (SQLite through `node:sqlite`), `app/backups` (daily snapshots, newest 7 kept), downloaded chapters and covers. |
+| Data | `DATA_DIR` (`/data` in the image): `app/sapphire.db` (SQLite through `node:sqlite`), `app/backups` (daily snapshots, newest 7 kept), downloaded chapters and covers, `covers/` (small copies of covers, up to 300 MB; safe to delete). |
 
 Workflow decisions: changes go straight to `main` (no PRs). Commit messages end with the
 co-author and session lines the session asks for. Never put credentials, PINs or tokens in the
@@ -97,6 +97,7 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | `bakatags.ts` | MangaBaka tag vectors, cosine, taste vector, `boostFrom`. |
 | `mergehints.ts` | Suggested merges: `splitVersion` ("X (Uncensored)" → base + label), `suggestMerges` (pairs by same MangaBaka entry, same base name, or same tidied doujin name via `shownKey`), `pairKey`. |
 | `mangabaka.ts` | MangaBaka client on the **v1** API (`search`, `series`, `similar`, `byTag`) (v2 records have no tags and no plain title; verified live Nov 23) (spaced calls: search 2.5s apart, others 0.5s), tolerant parsing of `tags_v2` (name, path, weight, genre, spoiler), content rating, provider ids; `findOnBaka` matching. |
+| `covers.ts` | `CoverCache`: small WebP copies of covers (through `sharp`), kept on disk. |
 | `answers.ts` | `AnswerCache`: keeps Search, genre and Discover lists for a few minutes. |
 | `recent.ts` | `RecentMap`: a Map that keeps only the entries used last (chapter lists: 400 series). |
 | `updater.ts`, `engineupdate.ts` | "Is a newer version out?" for the app (GHCR digests + commits) and the engine (GitHub releases); asking Watchtower to update. |
@@ -113,7 +114,7 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | `ErrorBoundary.tsx` | Error screen (Reload, Go to Home) when a page crashes while drawing: one inside the menus that clears when you go elsewhere, one around the whole app. |
 | `offlineLock.ts` | 18+ unlock with no NAS: local PIN hash, passkey ids, last known lock state. |
 | `connection.ts` | Online/offline state (`apiFetch`, `useOffline`), the offline progress queue and its flush. |
-| `api.ts` | Typed client for every endpoint, `thumbnailUrl` (with a cover version bump after merges). |
+| `api.ts` | Typed client for every endpoint, `thumbnailUrl` (card, small or full size, with a cover version bump after merges). |
 | `Home.tsx`, `Search.tsx`, `SearchStart.tsx`, `Library.tsx`, `Discover.tsx`, `Updates.tsx`, `History.tsx`, `Liked.tsx`, `Downloads.tsx`, `Sources.tsx`, `SeriesPage.tsx`, `Reader.tsx`, `Trackers.tsx`, `AdultLock.tsx` (PIN pad, Face ID button and setup), `passkey.ts` (browser side of passkeys), `Merges.tsx` | The pages. `SwitchSource.tsx` is the switch button for a source that's down (§5.7). `Merges.tsx` also exports `CompareSheet`, the side-by-side compare used before any suggested merge. |
 | `Results.tsx` | The card grid used everywhere (lazy chapter lookups for near-screen cards, ratings badge, add-to-library, Not interested, Select mode). |
 | `FilterBar.tsx`, `SortSelect.tsx`, `genres.ts` | Sticky filter bar: tabs, genre sheet, source sheet, sort. |
@@ -274,6 +275,15 @@ by rank, then `rankByQuery` orders by title match: exact (100) > starts with que
 than best match goes through each source's own sort filter (`browse.ts`); sources without that
 sort are listed as unsorted. Ratings sorts use AniList (`rankByAnilist`).
 
+**Covers** (Dec 25, `covers.ts`): grids ask for `/api/manga/:id/thumbnail?w=480` and list thumbnails for `?w=160`, WebP
+copies made once from the original (two at a time, one core each, to suit the N100) and kept in `<DATA_DIR>/covers`, the
+ones used longest ago dropped over 300 MB. The series page asks without `w` for the original, with the small copy behind it while
+it loads. Browsers keep a cover for a day, then ask whether it changed (ETag). The server looks at the original again
+once a copy is a day old, so a cover changed by the site shows within about two days. Covers of series known to be
+18+ are checked with the server every time, so the browser's own copy can't show one while locked. If `sharp` can't run or
+can't read a picture, the original is sent. Covers saved for offline are the originals; the service worker ignores `w` when
+matching them.
+
 **Repeated lists** (Dec 25, `answers.ts`): the server keeps what the sites answered to a search, genre or Discover list
 (per 18+ side, sort, page and picked sources) for 5 minutes, 1 minute when a site didn't answer, and not at all when
 nothing was found; at most 60 lists. 18+ marks are applied each time a list is served, and hidden tags after that by the
@@ -285,7 +295,7 @@ the next page as soon as the current one is shown and holds it; scrolling within
 (`rootMargin: 0 0 250% 0`, was 600px) appends it, usually at once, and asks for the one after. Costs one
 extra page request per list opened even if you never scroll. When a page arrives (page 1 too) its covers
 are loaded in the background (`warmCovers`: low priority, 4 at a time, each URL once per tab), so they're
-in the browser cache (`max-age=3600`) before their cards are near. Skeleton cards stand at the end of the
+in the browser cache before their cards are near. Skeleton cards stand at the end of the
 grid while more exist, and covers fade in over their placeholder instead of drawing in pieces.
 The next-page placeholders sit in the grid itself (`SkeletonCard`), counted from the grid's measured column
 count so they finish the last partial row and add one more row; a cover still loading shimmers in its card

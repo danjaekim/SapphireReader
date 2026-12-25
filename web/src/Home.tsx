@@ -8,7 +8,7 @@ import { ago, chapterText } from "./util";
 function UpdateRowView({ u }: { u: UpdateRow }) {
   return (
     <li className="feedRow">
-      <img src={thumbnailUrl(u.mangaId)} alt="" width={44} height={60} loading="lazy" />
+      <img src={thumbnailUrl(u.mangaId, "small")} alt="" width={44} height={60} loading="lazy" />
       <div className="info">
         <a href={seriesHref(u.mangaId)} className="libTitle">{tidyTitle(u.title)}</a>
         <span> · {chapterText(u.latestNumber)}{(u.unread ?? 1) > 1 ? ` (${u.unread} unread)` : ""}</span>

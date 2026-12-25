@@ -367,7 +367,7 @@ export const searchMangaBaka = (q: string) => getJson<{ hits: BakaHit[] }>(`/api
 export const mergePreviews = (mangaId: number) =>
   getJson<{ items: { key: string; sourceName: string | null; description: string; available: boolean }[] }>(`/api/manga/${mangaId}/merge/previews`);
 /** A listing's own cover, even when it's part of a merged series that shows another one. */
-export const rawThumbnailUrl = (mangaId: number) => `/api/manga/${mangaId}/thumbnail?raw=1`;
+export const rawThumbnailUrl = (mangaId: number) => `/api/manga/${mangaId}/thumbnail?raw=1&w=160`;
 export const mergeTitle = (mangaId: number, title: string, otherId?: number) => send("POST", `/api/manga/${mangaId}/merge`, { title, mangaId: otherId }) as Promise<Merged>;
 export const setMainName = (mangaId: number, key: string) => send("PUT", `/api/manga/${mangaId}/merge/primary`, { key }) as Promise<Merged & { title: string }>;
 export const unmergeTitle = (mangaId: number, key: string) => send("DELETE", `/api/manga/${mangaId}/merge/${encodeURIComponent(key)}`) as Promise<Merged>;
@@ -429,11 +429,28 @@ export const search = (q: string, page = 1, sort?: string, sourceIds?: string[])
   getJson<BrowseResult>(`/api/search?q=${encodeURIComponent(q)}&page=${page}${sortQs(sort)}${sourceQs(sourceIds)}`);
 export const latest = (mangaId: number) => getJson<LatestChapter>(`/api/manga/${mangaId}/latest`);
 /** Bumped when merges change which cover a series shows, so images load fresh. */
-let coverVersion = 0;
+// Remembered on this device, since the browser keeps covers for a day.
+let coverVersion = Number(readLocal("sapphire.coverVersion")) || 0;
 export const coversChanged = () => {
   coverVersion++;
+  try {
+    localStorage.setItem("sapphire.coverVersion", String(coverVersion));
+  } catch {
+    // Private browsing: until the app is closed, then.
+  }
 };
-export const thumbnailUrl = (mangaId: number) => `/api/manga/${mangaId}/thumbnail${coverVersion ? `?v=${coverVersion}` : ""}`;
+function readLocal(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+/** A cover's address: "card" for grids, "small" for the thumbnails in lists (up to about 55 px wide), "full" as the site has it. */
+export const thumbnailUrl = (mangaId: number, size: "card" | "small" | "full" = "card") => {
+  const query = [size === "full" ? "" : `w=${size === "card" ? 480 : 160}`, coverVersion ? `v=${coverVersion}` : ""].filter(Boolean).join("&");
+  return `/api/manga/${mangaId}/thumbnail${query ? `?${query}` : ""}`;
+};
 
 /** Runs async jobs a few at a time so one search doesn't hit every site at once. */
 export function createQueue(concurrency: number) {

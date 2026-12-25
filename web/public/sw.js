@@ -49,7 +49,7 @@ self.addEventListener("fetch", (event) => {
 
   // Page images: a saved copy first (saves data), the network otherwise.
   if (/^\/api\/(read|dl)\//.test(url.pathname) || /\/thumbnail$/.test(url.pathname)) {
-    // Covers are asked for with ?v=<n> after a cover change, and pages with ?retry=<n> after a failed load;
+    // Covers are asked for with ?w=<width>, and ?v=<n> after a cover change, and pages with ?retry=<n> after a failed load;
     // the saved copy has neither, so match without it when the network can't answer.
     event.respondWith(
       caches

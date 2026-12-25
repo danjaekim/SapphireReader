@@ -61,7 +61,7 @@ export function Updates() {
         <ul className="feed offers" aria-label="Sources that are further ahead">
           {offers.map((o) => (
             <li key={o.mangaId} className="feedRow offerRow">
-              <img src={thumbnailUrl(o.mangaId)} alt="" width={44} height={60} loading="lazy" />
+              <img src={thumbnailUrl(o.mangaId, "small")} alt="" width={44} height={60} loading="lazy" />
               <div className="info">
                 {o.kind === "back" ? (
                   <>
@@ -102,7 +102,7 @@ export function Updates() {
       <ul className="feed">
         {(items ?? []).map((u, i) => (
           <li key={`${u.mangaId}-${i}`} className="feedRow">
-            <img src={thumbnailUrl(u.mangaId)} alt="" width={44} height={60} loading="lazy" />
+            <img src={thumbnailUrl(u.mangaId, "small")} alt="" width={44} height={60} loading="lazy" />
             <div className="info">
               <a href={seriesHref(u.mangaId)} className="libTitle">{tidyTitle(u.title)}</a>
               <span> · {chapterText(u.latestNumber)}</span>

@@ -43,7 +43,7 @@ export function History() {
         {shown.map((h) => (
           <li key={h.mangaId} className="feedRow historyRow">
             <a href={seriesHref(h.mangaId)} aria-hidden="true" tabIndex={-1}>
-              <img src={thumbnailUrl(h.mangaId)} alt="" loading="lazy" />
+              <img src={thumbnailUrl(h.mangaId, "small")} alt="" loading="lazy" />
             </a>
             <a className="info" href={readHref(h.mangaId, h.progress.chapterId)}>
               <strong className="clamp1">{tidyTitle(h.title)}</strong>

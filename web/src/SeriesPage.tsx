@@ -825,7 +825,7 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
         createPortal(
         <div className={`pinBar ${pinned ? "show" : ""}`} aria-hidden={!pinned}>
           <button type="button" className="pinBack" aria-label="Back" tabIndex={pinned ? 0 : -1} onClick={() => goBack()}>←</button>
-          <img src={thumbnailUrl(mangaId)} alt="" width={32} height={48} />
+          <img src={thumbnailUrl(mangaId, "small")} alt="" width={32} height={48} />
           <span className="pinTitle">{tidyTitle(data.manga.title)}</span>
           {data.chapters.length > 0 &&
             (caughtUp ? (
@@ -865,7 +865,8 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
         <>
           <div className="seriesLayout">
             <div className="seriesLeft" ref={leftRef}>
-              <img className="seriesCover" src={thumbnailUrl(mangaId)} alt="" width={300} height={450} />
+              {/* The grid's small copy, already loaded if you came from one, shows until the full one is here. */}
+              <img className="seriesCover" src={thumbnailUrl(mangaId, "full")} style={{ backgroundImage: `url(${thumbnailUrl(mangaId)})`, backgroundSize: "cover" }} alt="" width={300} height={450} />
               <aside className="seriesSide">
                 <ul className="statGrid" style={{ gridTemplateColumns: `repeat(${counts.length}, 1fr)` }}>
                   {counts.map((st) => (
@@ -1489,7 +1490,7 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
               <ul className="mergeList">
                 {sameSeries.map((x) => (
                   <li key={x.mangaId}>
-                    <img src={thumbnailUrl(x.mangaId)} alt="" loading="lazy" width={40} height={58} />
+                    <img src={thumbnailUrl(x.mangaId, "small")} alt="" loading="lazy" width={40} height={58} />
                     <span className="mergeInfo">
                       <a href={`#/series/${x.mangaId}`}><strong>{tidyTitle(x.title)}</strong></a>
                       <span className="muted small">
@@ -1982,7 +1983,7 @@ function MergeSheet({ title, selfIds, selfTitles, onPick, onClose }: { title: st
             <ul className="mergeList">
               {found.map((g) => (
                 <li key={g.key}>
-                  <img src={thumbnailUrl(g.cover ?? g.hits[0].mangaId)} alt="" loading="lazy" width={40} height={58} />
+                  <img src={thumbnailUrl(g.cover ?? g.hits[0].mangaId, "small")} alt="" loading="lazy" width={40} height={58} />
                   <span className="mergeInfo">
                     <strong>{tidyTitle(g.title)}</strong>
                     <span className="muted small">{[...new Set(g.hits.map((h) => h.sourceName))].join(", ")}</span>

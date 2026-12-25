@@ -16,3 +16,13 @@ for (const [name, button] of [
     }
   });
 }
+
+test("Library covers are small copies, and the series page has the full one", async ({ page, request }) => {
+  await page.goto("/#/library");
+  const cover = page.locator(".gridCard:not(.skelItem) .gridCover img").first();
+  await expect.poll(() => cover.evaluate((i) => i.naturalWidth)).toBe(480);
+  const src = await cover.getAttribute("src");
+  expect((await request.get(src)).headers()["content-type"]).toBe("image/webp");
+  await page.goto("/#/series/1001");
+  await expect.poll(() => page.locator(".seriesCover").evaluate((i) => i.naturalWidth)).toBe(600);
+});
