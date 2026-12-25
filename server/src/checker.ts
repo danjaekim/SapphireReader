@@ -5,9 +5,48 @@ import type { Store } from "./store.js";
 const chapterWord = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 /**
+ * Gives each source site one request at a time, with a pause between them, while different sites are asked
+ * side by side. `hurry()` drops the pauses, also the ones being waited out (you tapped Check while the
+ * scheduled check was running).
+ */
+export class SourceTurns {
+  private readonly last = new Map<string, Promise<unknown>>();
+  private rush!: () => void;
+  private readonly rushed = new Promise<void>((resolve) => (this.rush = resolve));
+  constructor(private pauseMs: number) {}
+
+  hurry(): void {
+    this.pauseMs = 0;
+    this.rush();
+  }
+
+  run<T>(sourceId: string, job: () => Promise<T>): Promise<T> {
+    const before = this.last.get(sourceId);
+    const turn = (async () => {
+      if (before) {
+        await before.catch(() => undefined);
+        if (this.pauseMs > 0) await this.pause();
+      }
+      return job();
+    })();
+    this.last.set(sourceId, turn);
+    return turn;
+  }
+
+  private async pause(): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([new Promise((r) => (timer = setTimeout(r, this.pauseMs))), this.rushed]);
+    clearTimeout(timer);
+  }
+}
+
+/** Sites checked side by side. More would only load the NAS and the engine at the same moment. */
+const LANES = 4;
+
+/**
  * Re-reads every library series from its source and sends a push for each series you were
- * caught up on that now has a newer chapter. Series are checked one at a time, with a pause
- * between them, so the source sites aren't hit all at once.
+ * caught up on that now has a newer chapter. Different sources are checked side by side; one source's
+ * series go one at a time, with a pause between them, so no site is hit with everything at once.
  */
 export async function checkLibrary(opts: {
   config: Config;
@@ -18,21 +57,24 @@ export async function checkLibrary(opts: {
    * The same series on your other sources (Also on, merged listings) with their chapter numbers, for
    * series you're caught up on: a chapter out there first gets an update and an alert too.
    */
-  elsewhere?: (mangaId: number, ownNumbers: number[]) => Promise<{ mangaId: number; sourceName: string; numbers: number[] }[]>;
+  elsewhere?: (mangaId: number, ownNumbers: number[], turns: SourceTurns) => Promise<{ mangaId: number; sourceName: string; numbers: number[] }[]>;
   pauseMs?: number;
+  /** The queue per source, when the caller wants to `hurry()` it. */
+  turns?: SourceTurns;
+  /** Told about each series once it's done. */
+  onChecked?: (item: { mangaId: number; adult: boolean }, ok: boolean) => void;
   log?: { info: (o: unknown, m?: string) => void; warn: (o: unknown, m?: string) => void };
 }): Promise<{ checked: number; failed: number[]; alerts: number }> {
-  const { config, store, loadNumbers, notify, elsewhere, pauseMs = 3000, log } = opts;
+  const { config, store, loadNumbers, notify, elsewhere, turns = new SourceTurns(opts.pauseMs ?? 3000), onChecked, log } = opts;
   const failed: number[] = [];
   let alerts = 0;
   const items = store.library(true);
-  for (const [i, item] of items.entries()) {
-    if (i > 0 && pauseMs > 0) await new Promise((r) => setTimeout(r, pauseMs));
+  const check = async (item: (typeof items)[number]): Promise<void> => {
     /** Looks at the series' other sources; returns 1 if an alert went out. */
     const checkElsewhere = async (ownLatest: number, ownNumbers: number[]): Promise<number> => {
       const seenKey = `elsewhere.${item.mangaId}`;
       const announced = Number(store.getSetting(seenKey) ?? "-1");
-      const others = await elsewhere!(item.mangaId, ownNumbers).catch(() => []);
+      const others = await elsewhere!(item.mangaId, ownNumbers, turns).catch(() => []);
       let best: { mangaId: number; sourceName: string; latest: number; count: number } | null = null;
       for (const o of others) {
         const latest = Math.max(-1, ...o.numbers);
@@ -59,7 +101,7 @@ export async function checkLibrary(opts: {
       }
     };
     try {
-      const numbers = await loadNumbers(item.mangaId);
+      const numbers = await turns.run(item.sourceId, () => loadNumbers(item.mangaId));
       store.setChapterNumbers(item.mangaId, numbers);
       const after = store.libraryItem(item.mangaId);
       const wasCaughtUp = item.unread === 0 && item.latestNumber !== null;
@@ -71,7 +113,7 @@ export async function checkLibrary(opts: {
         if (elsewhere && after && after.unread === 0 && after.latestNumber !== null) {
           alerts += await checkElsewhere(after.latestNumber, numbers);
         }
-        continue;
+        return;
       }
       const fresh = numbers.filter((n) => n > item.latestNumber!).length;
       store.addUpdate({
@@ -83,7 +125,7 @@ export async function checkLibrary(opts: {
         newCount: fresh,
         caughtUp: wasCaughtUp,
       });
-      if (!notify || !wasCaughtUp || announced >= after!.latestNumber!) continue;
+      if (!notify || !wasCaughtUp || announced >= after!.latestNumber!) return;
       try {
         await notify({
           // Titles from the 18+ library stay out of lock-screen notifications.
@@ -103,6 +145,19 @@ export async function checkLibrary(opts: {
       log?.warn(err, `couldn't check series ${item.mangaId}`);
       failed.push(item.mangaId);
     }
-  }
+  };
+  const bySource = new Map<string, typeof items>();
+  for (const item of items) bySource.set(item.sourceId, [...(bySource.get(item.sourceId) ?? []), item]);
+  const lanes = [...bySource.values()].sort((a, b) => b.length - a.length);
+  await Promise.all(
+    Array.from({ length: Math.min(LANES, lanes.length) }, async () => {
+      for (let lane = lanes.shift(); lane; lane = lanes.shift()) {
+        for (const item of lane) {
+          await check(item);
+          onChecked?.(item, !failed.includes(item.mangaId));
+        }
+      }
+    }),
+  );
   return { checked: items.length, failed, alerts };
 }

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { tidyTitle } from "./titles";
 import { toast, toastError } from "./toast";
-import { acceptSwitch, dismissSwitch, refreshLibrary, switchOffers, thumbnailUrl, updatesFeed, type SwitchOffer, type UpdateRow } from "./api";
+import { acceptSwitch, dismissSwitch, switchOffers, thumbnailUrl, updatesFeed, type SwitchOffer, type UpdateRow } from "./api";
+import { useLibraryCheck } from "./libraryCheck";
 import { navigate, readHref, seriesHref } from "./route";
 import { ago, chapterText } from "./util";
 
@@ -10,7 +11,6 @@ export function Updates() {
   const [items, setItems] = useState<UpdateRow[] | null>(null);
   const [checked, setChecked] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [checking, setChecking] = useState(false);
 
   const load = () =>
     updatesFeed().then(
@@ -44,19 +44,17 @@ export function Updates() {
     await dismissSwitch(o.mangaId).catch(() => loadOffers());
   }
 
-  async function check() {
-    setChecking(true);
-    await refreshLibrary().catch(() => toastError("Couldn't check for new chapters. Try again."));
-    await Promise.all([load(), loadOffers()]);
-    setChecking(false);
-  }
+  const check = useLibraryCheck(() => {
+    void load();
+    void loadOffers();
+  });
 
   return (
     <section>
       <p className="muted">
         New chapters for series in your library. Last checked {ago(checked)}.{" "}
-        <button type="button" className="linkish" onClick={check} disabled={checking}>
-          {checking ? "Checking sources…" : "Check now"}
+        <button type="button" className="linkish" onClick={check.start} disabled={check.pressed}>
+          {check.label ?? "Check now"}
         </button>
       </p>
       {offers.length > 0 && (

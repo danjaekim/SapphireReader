@@ -24,7 +24,7 @@ import { discover, FAVORITES_ID, FAVORITES_WEIGHT, commonFactor, primaryBrowse, 
 import { Downloader, mimeForFile } from "./downloader.js";
 import { backupName, snapshot } from "./backup.js";
 import { anilistSearch, anilistSetProgress, anilistViewer } from "./tracker.js";
-import { checkLibrary } from "./checker.js";
+import { checkLibrary, SourceTurns } from "./checker.js";
 import { RecentMap } from "./recent.js";
 import { MangaBaka, bakaUrl, findOnBaka, type BakaSeries, type BakaTag, type TagWeight, type UpdatesRec } from "./mangabaka.js";
 import { bakaVector, boostFrom, cosine, tasteVector, type TagVector } from "./bakatags.js";
@@ -2497,7 +2497,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
    * merged), with their chapter numbers. No searching: only listings seen before. At most 4 per series,
    * on sources in its scope, and only ones sharing most chapter numbers (so it's the same series).
    */
-  async function otherSourcesOf(mangaId: number, ownNumbers: number[]): Promise<{ mangaId: number; sourceName: string; numbers: number[] }[]> {
+  async function otherSourcesOf(mangaId: number, ownNumbers: number[], turns: SourceTurns): Promise<{ mangaId: number; sourceName: string; numbers: number[] }[]> {
     const item = store.libraryItem(mangaId);
     if (!item) return [];
     const titles = [item.title, ...mergedWith(item.title).map((m) => m.title)];
@@ -2513,8 +2513,11 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     const out: { mangaId: number; sourceName: string; numbers: number[] }[] = [];
     for (const l of listings) {
       try {
-        chapterCache.delete(l.mangaId);
-        const numbers = (await chaptersFor(l.mangaId)).map((c) => c.chapterNumber).filter((n) => n >= 0);
+        const list = await turns.run(l.sourceId, () => {
+          chapterCache.delete(l.mangaId);
+          return chaptersFor(l.mangaId);
+        });
+        const numbers = list.map((c) => c.chapterNumber).filter((n) => n >= 0);
         const shared = numbers.filter((n) => own.has(n)).length / Math.max(1, own.size);
         if (own.size < 3 || shared >= 0.6) {
           const version = store.versionOf(l.mangaId);
@@ -2528,13 +2531,35 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
   }
 
   // Re-reads every library series from its source; the same check the scheduler runs.
+  // One check runs at a time: asking for another joins it, and one you asked for yourself (no pauses) hurries it.
   let checking: Promise<unknown> | null = null;
-  const runCheck = (pauseMs?: number) => {
-    checking ??= checkLibrary({
+  let turns = new SourceTurns(0);
+  /** How far the running (or last) check is; 18+ series are counted apart, so a locked browser isn't told of them. */
+  let progress = { safe: { done: 0, total: 0, failed: 0 }, adult: { done: 0, total: 0, failed: 0 } };
+  const checkStatus = (unlocked: boolean) => {
+    const sides = unlocked ? [progress.safe, progress.adult] : [progress.safe];
+    const sum = (key: "done" | "total" | "failed") => sides.reduce((n, x) => n + x[key], 0);
+    return { running: checking !== null, done: sum("done"), total: sum("total"), failed: sum("failed") };
+  };
+  const runCheck = (pauseMs = 3000) => {
+    if (checking) {
+      if (pauseMs === 0) turns.hurry();
+      return checking as ReturnType<typeof checkLibrary>;
+    }
+    turns = new SourceTurns(pauseMs);
+    const total = store.library(true);
+    const adult = total.filter((i) => i.adult).length;
+    progress = { safe: { done: 0, total: total.length - adult, failed: 0 }, adult: { done: 0, total: adult, failed: 0 } };
+    checking = checkLibrary({
       config,
       store,
       notify,
-      pauseMs,
+      turns,
+      onChecked: (item, ok) => {
+        const side = item.adult ? progress.adult : progress.safe;
+        side.done++;
+        if (!ok) side.failed++;
+      },
       log: app.log,
       loadNumbers: async (id) => {
         chapterCache.delete(id);
@@ -2797,6 +2822,14 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
   });
   app.decorate("runCheck", runCheck);
 
+  // Starts a check and answers at once; the page then asks how far it is.
+  app.post("/api/library/check", async (req, reply) => {
+    void runCheck(0).catch((err: unknown) => app.log.warn(err, "library check failed"));
+    return reply.code(202).send(checkStatus(gate.unlocked(req.headers.cookie)));
+  });
+  app.get("/api/library/check", async (req) => checkStatus(gate.unlocked(req.headers.cookie)));
+
+  // The same check as one long request, for a copy of the app from before the two above.
   app.post("/api/library/refresh", async (req) => {
     const unlocked = gate.unlocked(req.headers.cookie);
     const result = await runCheck(0);

@@ -1,7 +1,8 @@
 import { Loading } from "./Loading";
 import { tidyTitle } from "./titles";
 import { useEffect, useState, type MouseEvent } from "react";
-import { categories as loadCategories, createCategory, deleteCategory, library, openChapter, refreshLibrary, renameCategory, thumbnailUrl, type Category, type LibraryItem } from "./api";
+import { categories as loadCategories, createCategory, deleteCategory, library, openChapter, renameCategory, thumbnailUrl, type Category, type LibraryItem } from "./api";
+import { useLibraryCheck } from "./libraryCheck";
 import { navigate, readHref, seriesHref } from "./route";
 import { chapterText } from "./util";
 import { bestRating, useRating } from "./shared";
@@ -69,22 +70,12 @@ export function Library() {
     loadCategories().then((r) => setCats(r.categories), () => {});
   }, []);
   const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
 
+  const load = () => library().then((r) => setItems(r.items), (e: unknown) => setError(e instanceof Error ? e.message : "Couldn't load the library."));
   useEffect(() => {
-    library().then((r) => setItems(r.items), (e: unknown) => setError(e instanceof Error ? e.message : "Couldn't load the library."));
+    void load();
   }, []);
-
-  async function refresh() {
-    setRefreshing(true);
-    try {
-      setItems((await refreshLibrary()).items);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Refresh failed.");
-    } finally {
-      setRefreshing(false);
-    }
-  }
+  const check = useLibraryCheck(() => void load());
 
   if (error) return <p className="bad">{error}</p>;
   if (!items) return <Loading label="Loading your library…" />;
@@ -131,8 +122,8 @@ export function Library() {
           onChange={(e) => setFilter(e.target.value)}
           aria-label="Filter your library by title"
         />
-        <button type="button" className="linkish" onClick={refresh} disabled={refreshing}>
-          {refreshing ? "Checking sources…" : "Check for new chapters"}
+        <button type="button" className="linkish" onClick={check.start} disabled={check.pressed}>
+          {check.label ?? "Check for new chapters"}
         </button>
         <label className="sort-select">
           <span>Sort</span>

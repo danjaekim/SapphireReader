@@ -116,6 +116,7 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | `Home.tsx`, `Search.tsx`, `SearchStart.tsx`, `Library.tsx`, `Discover.tsx`, `Updates.tsx`, `History.tsx`, `Liked.tsx`, `Downloads.tsx`, `Sources.tsx`, `SeriesPage.tsx`, `Reader.tsx`, `Trackers.tsx`, `AdultLock.tsx` (PIN pad, Face ID button and setup), `passkey.ts` (browser side of passkeys), `Merges.tsx` | The pages. `SwitchSource.tsx` is the switch button for a source that's down (§5.7). `Merges.tsx` also exports `CompareSheet`, the side-by-side compare used before any suggested merge. |
 | `Results.tsx` | The card grid used everywhere (lazy chapter lookups for near-screen cards, ratings badge, add-to-library, Not interested, Select mode). |
 | `FilterBar.tsx`, `SortSelect.tsx`, `genres.ts` | Sticky filter bar: tabs, genre sheet, source sheet, sort. |
+| `libraryCheck.ts` | `useLibraryCheck`: starts a check for new chapters and follows its progress (Library, Updates). |
 | `usePaged.ts` | Paged loading with an in-memory cache that restores lists and scroll on Back (`clearPagedCache`), one-page-ahead prefetch and background cover warming (`warmCovers`). |
 | `shared.ts` | Library id cache and toggle, ratings batching, hidden-adult checks (`useHiddenAdult`, `resetHiddenCache`). |
 | `titles.ts` | `tidyTitle`: display-only cleanup of doujin-style titles. An identical copy lives at `server/src/titles.ts` (used for merge suggestions); a test fails if the two differ. |
@@ -361,7 +362,7 @@ and the page behaves as before.
 
 ### 5.4 Library check, alerts and automation
 
-Every `CHECK_INTERVAL_HOURS` (6) the checker re-reads each library series (one at a time, paced),
+Every `CHECK_INTERVAL_HOURS` (6) the checker re-reads each library series,
 records new chapters, and pushes an ntfy alert for series you were caught up on. After a check:
 auto-switch offers (§5.7), auto-download of the next N unread chapters (default 3, 0–10), and
 auto-delete of read NAS downloads (every read one, the last you finished too since Nov 25). Opening the series also runs the cleanup (a chapter marked read some other way, e.g. on another
@@ -372,6 +373,14 @@ Your place is the furthest you've got: `PUT /api/progress/:id` for a chapter num
 place's chapter is finished, doesn't move the place (finishing that older chapter still marks it read). So opening an
 older chapter from a stale link or re-reading never pulls "Continue" back (Dan, Dec 5: the library card opened the
 already-read latest chapter and the place ended up one behind). "Mark unread" still moves it back on purpose. Sources can be excluded from checks.
+
+**Pace and progress** (Dec 25): up to 4 sources are checked side by side; one source gets one request at a time with a
+3 s pause between them (`SourceTurns` in `checker.ts`), and looking at other listings waits its turn there too. One check
+runs at a time. **Check for new chapters** / **Check now** uses no pauses; pressed while the scheduled check runs, it joins
+that one and drops its remaining pauses. `POST /api/library/check` starts it and answers at once; `GET /api/library/check`
+gives `{running, done, total, failed}`, which the page (`useLibraryCheck` in `libraryCheck.ts`) asks for every second to
+show "Checking 40 of 150…". While locked the counts leave 18+ series out. Series whose source didn't answer are
+counted in a toast. `POST /api/library/refresh` (one long request) stays for app copies older than this.
 
 **Chapters out on another source first** (Dan, Nov 23): for a series you're caught up on, the check also
 reads the chapter lists of its other listings Sapphire already knows (`seen_listings` for its name and

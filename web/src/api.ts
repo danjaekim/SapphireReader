@@ -222,7 +222,15 @@ export async function send(method: string, url: string, body?: unknown, keepaliv
 export const library = () => getJson<{ items: LibraryItem[] }>("/api/library");
 /** The chapter "Continue reading" opens for a library series (null when there's nothing left to read on its source). */
 export const openChapter = (mangaId: number) => getJson<{ chapterId: number | null }>(`/api/manga/${mangaId}/open`).then((r) => r.chapterId);
-export const refreshLibrary = () => send("POST", "/api/library/refresh") as Promise<{ items: LibraryItem[]; failed: number[] }>;
+/** How far a check for new chapters is (`done` of `total` series; `failed` ones' sources didn't answer). */
+export interface CheckStatus {
+  running: boolean;
+  done: number;
+  total: number;
+  failed: number;
+}
+export const startLibraryCheck = () => send("POST", "/api/library/check") as Promise<CheckStatus>;
+export const libraryCheck = () => getJson<CheckStatus>("/api/library/check");
 export const addToLibrary = (id: number, sourceId: string, sourceName: string | null, title: string) =>
   send("PUT", `/api/library/${id}`, { sourceId, sourceName, title });
 export const removeFromLibrary = (id: number) => send("DELETE", `/api/library/${id}`);
