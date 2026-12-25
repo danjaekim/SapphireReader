@@ -627,6 +627,14 @@ offline chapters use Cache Storage and the service worker, and only work over ht
   one read (on a series not started, that's all of them). Older ones can still be ticked and downloaded. While a series
   has downloads waiting or running, **Cancel all** sits beside its progress bar (`DELETE /api/manga/:id/downloads/queue`,
   `Downloader.cancelSeries`): it drops the waiting ones and stops the current one at once; saved chapters stay.
+- *Retries* (Dan, Dec 25; `Downloader.waits`): a page that fails is tried twice more (after 2 s and 6 s, with the page list
+  asked for again once, since image links expire), unless the source refused it (403, 429, 503). A chapter that still
+  fails goes back in the queue to be tried after 1 min, 10 min and 1 hour, then stays failed. Three different chapters
+  of one source failing in a row rests that whole source for 15 min, 1 h and 3 h, then its waiting chapters fail too.
+  The chapter waits are saved (`downloads.attempts`, `retry_at`), so a restart carries on; a source's trouble is kept in
+  memory only. Downloads shows "trying again at 3:40 PM" with a **Retry** button (`POST /api/downloads/:id/retry`), and
+  asking for a chapter by hand starts it over at once. Auto-download no longer re-queues a chapter that used up its tries.
+  Resting chapters aren't counted in the queue overview.
 - *Queue overview* (Dan, Dec 5, mock A): while the NAS queue works, Downloads opens with a summary card ("3 of 12"
   chapters, overall bar counting the current chapter's pages, time left from the last 5 chapters' average, Waiting /
   Series / Failed), the chapter downloading now with its page bar, and Up next in queue order (4 shown, "+ N more", Clear
@@ -800,7 +808,7 @@ Keep this list current: add items when they come up, remove them when done or dr
   (12), empty For you (13), saving to the phone (14), Home and Updates rows (15).
 - Reading and library: continuous reading (16), reader settings (19).
 - Polish: Updates count (20), shelf delete (21), phone storage (22), Updates rows (23), icons (24), pop-up keyboard use (25).
-- Upkeep: restore and second backup place (6), download retries (26), checks without alerts (27), logs and old cached data (29), splitting `app.ts` and `SeriesPage.tsx` (31, last).
+- Upkeep: restore and second backup place (6), checks without alerts (27), logs and old cached data (29), splitting `app.ts` and `SeriesPage.tsx` (31, last).
 
 **Deferred by Dan (revisit later)**
 - MangaFire refusing requests (§5.3): Dan won't solve puzzles by hand, and is fine waiting for the next stable engine

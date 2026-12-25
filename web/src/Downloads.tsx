@@ -3,7 +3,7 @@ import { ProgressBar } from "./progress";
 import { tidyTitle } from "./titles";
 import { toast, toastError } from "./toast";
 import { useEffect, useMemo, useState } from "react";
-import { clearQueue, downloads, type QueueOverview, removeDownload, removeSeriesDownloads, thumbnailUrl, type DownloadRow } from "./api";
+import { clearQueue, downloads, downloadsPollMs, type QueueOverview, removeDownload, removeSeriesDownloads, resting, retryDownload, thumbnailUrl, type DownloadRow } from "./api";
 import { readHref, seriesHref } from "./route";
 import { autoRemoveOn, offlineSupported, removeOffline, setAutoRemove, useOfflineChapters } from "./offline";
 import { pendingCount } from "./connection";
@@ -14,6 +14,15 @@ function size(bytes: number) {
 }
 
 const label = (d: DownloadRow) => (d.chapterNumber >= 0 ? `Ch. ${Number.isInteger(d.chapterNumber) ? d.chapterNumber : d.chapterNumber.toFixed(1)}` : d.chapterName);
+
+/** What a chapter that isn't downloading right now is up to. */
+function stateText(d: DownloadRow): string {
+  if (d.status === "done") return size(d.bytes);
+  if (d.status === "failed") return `failed: ${d.error ?? "unknown error"}`;
+  if (!resting(d)) return "waiting";
+  const at = new Date(d.retryAt!).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return d.error ? `trying again at ${at} (${d.error})` : `waiting for ${d.sourceName ?? "the source"}, next try at ${at}`;
+}
 
 /** Chapters saved on the NAS, readable without asking the source site. */
 export function Downloads({ adultOn = false }: { adultOn?: boolean }) {
@@ -32,7 +41,8 @@ export function Downloads({ adultOn = false }: { adultOn?: boolean }) {
         setItems(r.items);
         setTotal(r.totalBytes);
         setQueue(r.queue ?? null);
-        if (r.items.some((d) => d.status === "queued" || d.status === "downloading")) timer = window.setTimeout(() => setTick((t) => t + 1), 2000);
+        const again = downloadsPollMs(r.items);
+        if (again !== null) timer = window.setTimeout(() => setTick((t) => t + 1), again);
       },
       (e: unknown) => !cancelled && setError(e instanceof Error ? e.message : "Couldn't load downloads."),
     );
@@ -99,9 +109,12 @@ export function Downloads({ adultOn = false }: { adultOn?: boolean }) {
                   {d.status === "downloading" ? (
                     <ProgressBar progress={d.progress} />
                   ) : (
-                    <span className="muted">
-                      {d.status === "done" ? size(d.bytes) : d.status === "failed" ? `failed: ${d.error ?? "unknown error"}` : "waiting"}
-                    </span>
+                    <span className="muted">{stateText(d)}</span>
+                  )}
+                  {(d.status === "failed" || resting(d)) && (
+                    <button type="button" className="linkish" onClick={() => act(() => retryDownload(d.chapterId), `Trying ${label(d)} again.`)} aria-label={`Retry ${label(d)}`}>
+                      Retry
+                    </button>
                   )}
                   {d.status !== "downloading" && (
                     <button type="button" className="linkish" onClick={() => act(() => removeDownload(d.chapterId), d.status === "done" ? `Removed ${label(d)} from the NAS.` : `Cleared ${label(d)}.`)} aria-label={`Remove ${label(d)}`}>

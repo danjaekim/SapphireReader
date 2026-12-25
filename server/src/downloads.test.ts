@@ -52,7 +52,7 @@ describe("downloads", () => {
     // The cover is kept too, so the downloads page works without the engine.
     expect(existsSync(join(dataDir, "downloads", "10", "cover.png"))).toBe(true);
 
-    expect((await app.inject({ url: "/api/manga/10/downloads" })).json().items).toEqual([{ chapterId: 501, status: "done", error: null, progress: null }]);
+    expect((await app.inject({ url: "/api/manga/10/downloads" })).json().items).toEqual([{ chapterId: 501, status: "done", error: null, retryAt: null, progress: null }]);
   });
 
   it("doesn't queue the same chapter twice, and removes files on delete", async () => {
@@ -100,6 +100,7 @@ describe("downloads", () => {
 
   it("marks a chapter failed when the source's pages can't be fetched, and can retry it", async () => {
     const { app, store } = await setup();
+    app.downloader.waits = { pageMs: [], chapterMs: [], sourceMs: [] };
     // Chapter 502 makes the fake engine return an address outside the allowed pattern.
     await app.inject({ method: "POST", url: "/api/downloads", payload: body({ chapters: [{ id: 502, name: "Bad", number: 4 }] }) });
     await app.downloader.idle();

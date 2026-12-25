@@ -89,9 +89,12 @@ function answer(query, v) {
   return {};
 }
 
-/** Starts it on a free port. `delay(kind)` may return milliseconds to wait, for tests of slow sources. */
+/**
+ * Starts it on a free port. `delay(kind)` may return milliseconds to wait, for tests of slow sources, and
+ * `pageStatus(mangaId)` an error status for a series' pages, for tests of failing ones.
+ */
 export async function startEngine() {
-  const engine = { delay: () => 0, url: "", close: () => {} };
+  const engine = { delay: () => 0, pageStatus: () => 200, url: "", close: () => {} };
   const pause = async (kind) => {
     const ms = engine.delay(kind);
     if (ms) await new Promise((r) => setTimeout(r, ms));
@@ -101,6 +104,12 @@ export async function startEngine() {
     const page = /\/page\/(\d+)/.exec(req.url);
     if (cover || page) {
       await pause(cover ? "cover" : "page");
+      const status = page ? engine.pageStatus(Number(/\/manga\/(\d+)\//.exec(req.url)?.[1])) : 200;
+      if (status !== 200) {
+        res.statusCode = status;
+        res.end();
+        return;
+      }
       res.setHeader("content-type", "image/png");
       res.end(cover ? covers[Number(cover[1]) % covers.length] : pages[Number(page[1]) % pages.length]);
       return;

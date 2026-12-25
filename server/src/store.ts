@@ -128,6 +128,10 @@ export interface DownloadRow {
   pages: number;
   bytes: number;
   error: string | null;
+  /** How many times in a row it has failed. */
+  attempts: number;
+  /** Waiting to be tried again: not before this time. */
+  retryAt: string | null;
 }
 
 function toDownload(r: Record<string, unknown>): DownloadRow {
@@ -143,6 +147,8 @@ function toDownload(r: Record<string, unknown>): DownloadRow {
     pages: r.pages as number,
     bytes: r.bytes as number,
     error: (r.error as string | null) ?? null,
+    attempts: r.attempts as number,
+    retryAt: (r.retry_at as string | null) ?? null,
   };
 }
 
@@ -250,6 +256,14 @@ export class Store {
         this.db.exec(`ALTER TABLE library ADD COLUMN ${column}`);
       } catch {
         /* column already exists */
+      }
+    }
+    // Failed downloads try again by themselves: how often so far, and when next.
+    for (const column of ["attempts INTEGER NOT NULL DEFAULT 0", "retry_at TEXT"]) {
+      try {
+        this.db.exec(`ALTER TABLE downloads ADD COLUMN ${column}`);
+      } catch {
+        // Already there.
       }
     }
     this.db.exec("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
@@ -1043,7 +1057,10 @@ export class Store {
     this.db.exec(`VACUUM INTO '${path.replace(/'/g, "''")}'`);
   }
 
-  /** Adds chapters to the download queue; ones already queued or finished are left alone. */
+  /**
+   * Adds chapters to the download queue; ones already queued or finished are left alone. Asking for a failed
+   * chapter (or one waiting to be tried again) starts it over.
+   */
   queueDownloads(
     series: { mangaId: number; title: string; sourceName: string | null; adult: boolean },
     chapters: { id: number; name: string; number: number }[],
@@ -1051,7 +1068,8 @@ export class Store {
     const insert = this.db.prepare(
       `INSERT INTO downloads (chapter_id, manga_id, manga_title, source_name, adult, chapter_name, chapter_number, status, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?)
-       ON CONFLICT(chapter_id) DO UPDATE SET status = 'queued', error = NULL WHERE downloads.status = 'failed'`,
+       ON CONFLICT(chapter_id) DO UPDATE SET status = 'queued', error = NULL, attempts = 0, retry_at = NULL
+       WHERE downloads.status = 'failed' OR (downloads.status = 'queued' AND downloads.retry_at IS NOT NULL)`,
     );
     const now = new Date().toISOString();
     return this.transaction(() => {
@@ -1059,7 +1077,7 @@ export class Store {
       for (const c of chapters) {
         const before = this.getDownload(c.id);
         insert.run(c.id, series.mangaId, series.title, series.sourceName, series.adult ? 1 : 0, c.name, c.number, now);
-        if (!before || before.status === "failed") added++;
+        if (!before || before.status === "failed" || before.retryAt) added++;
       }
       return added;
     });
@@ -1070,12 +1088,34 @@ export class Store {
     return r ? toDownload(r) : null;
   }
 
-  /** The oldest chapter waiting to download. */
-  nextQueuedDownload(): DownloadRow | null {
-    const r = this.db.prepare("SELECT * FROM downloads WHERE status = 'queued' ORDER BY created_at, chapter_id LIMIT 1").get() as
-      | Record<string, unknown>
-      | undefined;
+  /** The oldest chapter waiting to download that isn't resting after a failure. */
+  nextQueuedDownload(now = new Date()): DownloadRow | null {
+    const r = this.db
+      .prepare("SELECT * FROM downloads WHERE status = 'queued' AND (retry_at IS NULL OR retry_at <= ?) ORDER BY created_at, chapter_id LIMIT 1")
+      .get(now.toISOString()) as Record<string, unknown> | undefined;
     return r ? toDownload(r) : null;
+  }
+
+  /** When the first resting chapter may be tried again; null when none is resting. */
+  nextRetryAt(): string | null {
+    const r = this.db.prepare("SELECT MIN(retry_at) AS at FROM downloads WHERE status = 'queued' AND retry_at IS NOT NULL").get() as { at: string | null };
+    return r.at;
+  }
+
+  /** Starts a failed or resting chapter over; false if it's neither. */
+  retryDownload(chapterId: number): boolean {
+    return (
+      this.db
+        .prepare("UPDATE downloads SET status = 'queued', error = NULL, attempts = 0, retry_at = NULL WHERE chapter_id = ? AND (status = 'failed' OR (status = 'queued' AND retry_at IS NOT NULL))")
+        .run(chapterId).changes > 0
+    );
+  }
+
+  /** Puts a chapter back in the queue, not to be tried before `retryAt`. */
+  restDownload(chapterId: number, retryAt: Date, failure?: { error: string; attempts: number }): void {
+    this.db
+      .prepare("UPDATE downloads SET status = 'queued', retry_at = ?, error = COALESCE(?, error), attempts = COALESCE(?, attempts) WHERE chapter_id = ?")
+      .run(retryAt.toISOString(), failure?.error ?? null, failure?.attempts ?? null, chapterId);
   }
 
   /** Chapters waiting to download, in the order they'll go. */
@@ -1091,7 +1131,7 @@ export class Store {
 
   setDownloadState(chapterId: number, state: { status: DownloadRow["status"]; pages?: number; bytes?: number; error?: string | null }): void {
     this.db
-      .prepare("UPDATE downloads SET status = ?, pages = COALESCE(?, pages), bytes = COALESCE(?, bytes), error = ? WHERE chapter_id = ?")
+      .prepare("UPDATE downloads SET status = ?, pages = COALESCE(?, pages), bytes = COALESCE(?, bytes), error = ?, retry_at = NULL WHERE chapter_id = ?")
       .run(state.status, state.pages ?? null, state.bytes ?? null, state.error ?? null, chapterId);
   }
 

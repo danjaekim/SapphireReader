@@ -121,6 +121,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
   const downloader = new Downloader(config, store, join(config.dataDir, "downloads"), fetchImpl, app.log);
   store.requeueInterruptedDownloads();
   downloader.kick();
+  app.addHook("onClose", async () => downloader.stop());
   app.decorate("downloader", downloader);
   // A series already known to be 18+ is out of reach while 18+ mode is off: its page, cover, chapter pages and
   // everything else under /api/manga/<id>/... (a stale link, history entry or typed address gets "locked").
@@ -2272,7 +2273,9 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
   function queueOverview(unlocked: boolean) {
     // Locked: 18+ chapters are left out entirely, not even counted.
     const visible = (d: DownloadRow) => unlocked || !d.adult;
-    const waitingAll = store.queuedDownloads().filter(visible);
+    // Chapters resting before another try aren't part of the run; the list shows when each goes again.
+    const now = new Date().toISOString();
+    const waitingAll = store.queuedDownloads().filter((d) => visible(d) && !(d.retryAt && d.retryAt > now));
     const currentRow = store.downloads(true).find((d) => d.status === "downloading" && visible(d)) ?? null;
     const b = downloader.batch(unlocked);
     if (!currentRow && waitingAll.length === 0) return null;
@@ -2295,7 +2298,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
 
   // Which of one series' chapters are saved (for the chapter list and the reader).
   app.get<{ Params: { id: string } }>("/api/manga/:id/downloads", async (req) => ({
-    items: store.downloads(true, Number(req.params.id)).map((d) => ({ chapterId: d.chapterId, status: d.status, error: d.error, progress: d.status === "downloading" ? downloader.progress(d.chapterId) : null })),
+    items: store.downloads(true, Number(req.params.id)).map((d) => ({ chapterId: d.chapterId, status: d.status, error: d.error, retryAt: d.retryAt, progress: d.status === "downloading" ? downloader.progress(d.chapterId) : null })),
   }));
 
   app.post<{
@@ -2323,8 +2326,18 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
       { mangaId: b.mangaId as number, title: b.title as string, sourceName: typeof b.sourceName === "string" ? b.sourceName : null, adult },
       chapters.map((c) => ({ id: c.id as number, name: c.name as string, number: c.number as number })),
     );
-    downloader.kick();
+    downloader.tryAgain({ mangaId: b.mangaId as number, sourceName: typeof b.sourceName === "string" ? b.sourceName : null });
     return { queued };
+  });
+
+  // Tries a failed chapter (or one waiting for its next try) again now.
+  app.post<{ Params: { id: string } }>("/api/downloads/:id/retry", async (req, reply) => {
+    const id = Number(req.params.id);
+    const row = Number.isInteger(id) ? store.getDownload(id) : null;
+    if (!row) return reply.code(404).send({ error: "That download is gone." });
+    if (row.adult && !gate.unlocked(req.headers.cookie)) return reply.code(403).send({ error: "18+ mode is locked." });
+    if (store.retryDownload(id)) downloader.tryAgain(row);
+    return { ok: true };
   });
 
   app.delete<{ Params: { id: string } }>("/api/downloads/:id", async (req, reply) => {
@@ -2669,7 +2682,8 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
       .slice(Math.max(0, at))
       .filter((c) => !read.has(c.id) && !(c.chapterNumber >= 0 && readNumbers.has(c.chapterNumber)))
       .slice(0, n)
-      .filter((c) => !store.getDownload(c.id) || store.getDownload(c.id)!.status === "failed");
+      // One that failed every try stays failed until you retry it, so a dead chapter isn't asked for on every check.
+      .filter((c) => !store.getDownload(c.id));
     if (ahead.length === 0) return 0;
     const queued = store.queueDownloads(
       { mangaId, title: item.title, sourceName: item.sourceName, adult: item.adult },
@@ -2686,7 +2700,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     const readNumbers = store.readNumbersOf(mangaId);
     const read = { has: (d: DownloadRow) => readIds.has(d.chapterId) || (d.chapterNumber >= 0 && readNumbers.has(d.chapterNumber)) };
     // A failed download of a chapter you've read has nothing left to retry, whatever the auto-delete setting.
-    for (const d of store.downloads(true, mangaId)) if (d.status === "failed" && read.has(d)) downloader.remove(d.chapterId);
+    for (const d of store.downloads(true, mangaId)) if ((d.status === "failed" || (d.status === "queued" && d.retryAt)) && read.has(d)) downloader.remove(d.chapterId);
     if (!automation().autoDelete) return 0;
     let removed = 0;
     for (const d of store.downloads(true, mangaId)) {

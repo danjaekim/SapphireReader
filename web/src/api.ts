@@ -568,6 +568,8 @@ export interface DownloadRow {
   pages: number;
   bytes: number;
   error: string | null;
+  /** It failed and tries again by itself at this time. */
+  retryAt?: string | null;
   /** Pages saved so far of the chapter downloading now. */
   progress?: PageProgress | null;
 }
@@ -575,7 +577,16 @@ export interface DownloadState {
   chapterId: number;
   status: DownloadRow["status"];
   error: string | null;
+  retryAt?: string | null;
   progress?: PageProgress | null;
+}
+/** Waiting for its next try after a failure (rather than for its turn). */
+export const resting = (d: { status: DownloadRow["status"]; retryAt?: string | null }) =>
+  d.status === "queued" && !!d.retryAt && Date.parse(d.retryAt) > Date.now();
+/** How soon to look at these downloads again: often while something is moving, rarely while only resting, else never. */
+export function downloadsPollMs(items: { status: DownloadRow["status"]; retryAt?: string | null }[]): number | null {
+  if (items.some((d) => d.status === "downloading" || (d.status === "queued" && !resting(d)))) return 2000;
+  return items.some(resting) ? 30_000 : null;
 }
 /** The NAS queue while it's working (null when idle). Names are left out for 18+ chapters while locked. */
 export interface QueueItem {
@@ -601,6 +612,8 @@ export const cancelSeriesDownloads = (mangaId: number) => send("DELETE", `/api/m
 export const clearQueue = () => send("DELETE", "/api/downloads/queue");
 export const seriesDownloads = (mangaId: number) => getJson<{ items: DownloadState[] }>(`/api/manga/${mangaId}/downloads`);
 export const removeDownload = (chapterId: number) => send("DELETE", `/api/downloads/${chapterId}`);
+/** Tries a failed or resting chapter again now. */
+export const retryDownload = (chapterId: number) => send("POST", `/api/downloads/${chapterId}/retry`);
 export const removeSeriesDownloads = (mangaId: number) => send("DELETE", `/api/downloads/series/${mangaId}`);
 
 /** Queues chapters on the NAS (in batches the server accepts). */
