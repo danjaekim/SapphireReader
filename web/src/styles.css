@@ -797,9 +797,11 @@ code.versionValue { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 .libFilters { display: grid; gap: 8px; margin-bottom: 12px; }
 .libState { margin-left: 0; }
 @media (max-width: 720px) {
-  .libFilters .filterControls { gap: 6px; }
-  .libFilters .filterBtn { padding: 0 12px; }
-  .libFilters .filterSort select { width: 112px; padding: 0 6px; }
+  .libFilters .filterControls { gap: 5px; }
+  .libFilters .filterBtn { padding: 0 9px; }
+  /* Takes the room left on the line, so its label isn't cut off. */
+  .libFilters .libState { flex: 1 1 122px; max-width: 150px; }
+  .libFilters .filterSort select { width: 100%; padding: 0 6px; }
 }
 .libState select.on { border-color: var(--accent); color: var(--accent); }
 .libEmpty { display: grid; justify-items: start; gap: 8px; }
