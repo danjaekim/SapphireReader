@@ -80,7 +80,7 @@ describe("a source that is down, with new chapter ids", () => {
 
   it("says what to do when the site refuses the request", async () => {
     const { app } = await setup();
-    expect((await app.inject({ url: "/api/manga/10" })).json().detail).toBe("The site refused the request. If it keeps happening, update its extension on the Sources page.");
+    expect((await app.inject({ url: "/api/manga/10" })).json().detail).toBe("The site refused the request. It may want a puzzle solved, or its extension may need an update on the Sources page.");
   });
 });
 

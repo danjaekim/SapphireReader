@@ -1688,7 +1688,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     const cut = m.search(/\s(?:at\s|java\.|kotlin|Caused by)/);
     // The engine calls every 403 from a site behind Cloudflare a failed bypass, also when the site itself said no
     // (an outdated extension, its own captcha), so this doesn't blame Cloudflare.
-    if (/cloudflarebypass/i.test(m)) return "The site refused the request. If it keeps happening, update its extension on the Sources page.";
+    if (/cloudflarebypass/i.test(m)) return "The site refused the request. It may want a puzzle solved, or its extension may need an update on the Sources page.";
     return (cut > 0 ? m.slice(0, cut) : m).replace(/^Exception while fetching data \([^)]*\)\s*:\s*/, "").trim().slice(0, 200);
   };
 
