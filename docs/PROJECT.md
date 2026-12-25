@@ -108,6 +108,7 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | --- | --- |
 | `main.tsx`, `App.tsx` | Entry, shell (side menu on desktop; top bar, drawer and bottom tab bar on phones), routing, Settings page sections (theme, automation, hidden tags, favorite tags, notifications, backups, updates), `<Toaster/>`. |
 | `route.ts` | Hash routes: `#/` pages (`home, search, library, discover, discover-18, downloads, updates, history, sources, status`=Settings, `merges`), `#/series/:id`, `#/read/:id/:chapter` (`?page=N`, counted from 0, opens that page; with no `page` it resumes your saved place). |
+| `ErrorBoundary.tsx` | Error screen (Reload, Go to Home) when a page crashes while drawing: one inside the menus that clears when you go elsewhere, one around the whole app. |
 | `offlineLock.ts` | 18+ unlock with no NAS: local PIN hash, passkey ids, last known lock state. |
 | `connection.ts` | Online/offline state (`apiFetch`, `useOffline`), the offline progress queue and its flush. |
 | `api.ts` | Typed client for every endpoint, `thumbnailUrl` (with a cover version bump after merges). |
@@ -731,7 +732,7 @@ Keep this list current: add items when they come up, remove them when done or dr
 - GHCR package visibility: if private, Watchtower needs `/root/.docker/config.json` mounted.
 
 **Approved Dec 25, being built** (numbers from the [improvement list](https://claude.ai/artifact/Y3GryaouDE79LzvLoLxEUU))
-- Bugs: error screen (5), iPhone resume drift (7), Home
+- Bugs: iPhone resume drift (7), Home
   titles and chapter numbers (8), silent failures (9).
 - Speed: small covers (3), faster check with progress (4), repeat Discover/Search (10), long chapter lists (11), database
   (12), empty For you (13), saving to the phone (14), Home and Updates rows (15).

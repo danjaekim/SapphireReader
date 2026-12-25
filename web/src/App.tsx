@@ -1,3 +1,4 @@
+import { ErrorBoundary } from "./ErrorBoundary";
 import { Merges } from "./Merges";
 import { useOffline } from "./connection";
 import { OfflineHome, fillAdultFlags } from "./offline";
@@ -532,7 +533,9 @@ export function App() {
     return (
       <div className="reading">
         <div className="readerMenu">{nav}</div>
-        <Reader mangaId={route.mangaId} chapterId={route.chapterId} startPage={route.page} onMenu={() => setMenuOpen(true)} />
+        <ErrorBoundary resetKey={window.location.hash}>
+          <Reader mangaId={route.mangaId} chapterId={route.chapterId} startPage={route.page} onMenu={() => setMenuOpen(true)} />
+        </ErrorBoundary>
         <Toaster />
       </div>
     );
@@ -553,6 +556,7 @@ export function App() {
         </div>
       )}
       <main className={`content ${wide && (!offline || route.name === "series") ? "" : "narrow"} ${route.name === "series" ? "withBackdrop" : ""}`}>
+        <ErrorBoundary resetKey={window.location.hash}>
         {route.name === "series" ? (
           // Offline too: the same series page, from the copy saved with its chapters (on-device chapters only).
           <SeriesPage mangaId={route.mangaId} adultUnlocked={adult.unlocked} />
@@ -598,6 +602,7 @@ export function App() {
             )}
           </>
         )}
+        </ErrorBoundary>
       </main>
       <TabBar current={route.name === "series" ? null : page} />
     </div>

@@ -37,3 +37,12 @@ test("Progress read while the server restarts isn't lost", async ({ page, reques
   await expect.poll(async () => (await (await request.get("/api/manga/1014/saved")).json()).readChapterIds).toContain(id);
   await expect.poll(waiting).toBe(0);
 });
+
+test("A page that crashes shows an error screen, and other pages still open", async ({ page }) => {
+  await page.route("**/api/home", (r) => r.fulfill({ json: { libraryCount: 1 } }));
+  await page.goto("/#/home");
+  await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
+  await page.evaluate(() => (window.location.hash = "#/library"));
+  await expect(page.locator(".gridCard").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reload" })).toHaveCount(0);
+});
