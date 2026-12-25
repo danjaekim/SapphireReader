@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { LockIcon, UnlockIcon } from "./icons";
 import { lockAdult, setAdultPin, unlockAdult, type AdultState } from "./api";
 import { addPasskey, cancelled, listPasskeys, passkeysSupported, removePasskey, unlockWithPasskey, type PasskeyInfo } from "./passkey";
 import { toast, toastError } from "./toast";
@@ -9,7 +10,7 @@ import { checkPinOffline, faceKnownOffline, faceOffline, rememberPin, setKnownKe
 export function AdultButton({ state, onOpen }: { state: AdultState; onOpen: () => void }) {
   return (
     <button type="button" className={`navItem adultItem ${state.unlocked ? "on" : ""}`} onClick={onOpen} aria-haspopup="dialog">
-      <span className="navIcon" aria-hidden="true">{state.unlocked ? "🔓" : "🔒"}</span>
+      <span className="navIcon" aria-hidden="true">{state.unlocked ? <UnlockIcon /> : <LockIcon />}</span>
       <span className="navLabel">Debug mode</span>
       <span className={`navBadge ${state.unlocked ? "on" : ""}`}>{state.unlocked ? "On" : "Off"}</span>
     </button>

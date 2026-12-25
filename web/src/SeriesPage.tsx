@@ -2,6 +2,7 @@ import { Loading } from "./Loading";
 import { applyCopies, copyGroups, defaultCopy } from "./copies";
 import { ProgressBar, type PageProgress } from "./progress";
 import { toast, toastError } from "./toast";
+import { PhoneIcon } from "./icons";
 import { numberOf, offlineSupported, removeOffline, saveManyOffline, useOfflineChapters, OfflineHome } from "./offline";
 import { readHere, useOffline } from "./connection";
 import { tidyTitle } from "./titles";
@@ -1379,7 +1380,11 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
                     </button>
                     {offlineSupported() && (
                       <button type="button" className="button small secondary" disabled={!!phoneSaving || nextForPhone.length === 0} onClick={() => void saveToPhone(nextForPhone.map((c) => c.id))}>
-                        {phoneLabel ?? `📱 Save next ${nextForPhone.length || 5} to phone`}
+                        {phoneLabel ?? (
+                          <>
+                            <PhoneIcon /> Save next {nextForPhone.length || 5} to phone
+                          </>
+                        )}
                       </button>
                     )}
                     {data.chapters.length > 1 && <span className="muted small selHint">Tick chapters to act on several at once; shift-click selects a range.</span>}
@@ -1453,7 +1458,7 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
                         >
                           <span className={c.chapterNumber >= 0 ? "chNum" : undefined}>{chapterLabel(c)}</span>
                           {c.name && c.chapterNumber >= 0 && c.name !== chapterLabel(c) && <span className="muted chName" title={c.name}> {chapterName(c.name, c.chapterNumber)}</span>}
-                          {onDevice.has(c.id) && !offline && <span className="chOffline" title="Saved on this device" aria-label="Saved on this device"> 📱</span>}
+                          {onDevice.has(c.id) && !offline && <span className="chOffline" title="Saved on this device" aria-label="Saved on this device"> <PhoneIcon /></span>}
                           <span className="muted date" title={c.uploadDate ? new Date(c.uploadDate).toLocaleDateString() : undefined}>{chapterDate(c.uploadDate)}</span>
                         </a>
                         {offline ? (

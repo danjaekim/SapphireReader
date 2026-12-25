@@ -238,7 +238,7 @@ function OnThisDevice({ adultOn }: { adultOn: boolean }) {
         </p>
       )}
       {items === null ? null : items.length === 0 ? (
-        <p className="muted small">Nothing yet. On a series page, use "Save next 5 to phone" or tick chapters and choose Save to phone; while reading, 📱 in the top bar saves that chapter.</p>
+        <p className="muted small">Nothing yet. On a series page, use "Save next 5 to phone" or tick chapters and choose Save to phone; while reading, the phone button in the top bar saves that chapter.</p>
       ) : (
         <ul className="extList">
           {items.map((c) => (

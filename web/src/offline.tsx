@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { chapterPages } from "./api";
+import { PhoneIcon } from "./icons";
 import { readHere } from "./connection";
 import { inParallel } from "./parallel";
 import { pageHref, readHref } from "./route";
@@ -201,7 +202,14 @@ export function OfflineButton({ mangaId, chapterId, pages, compact = false }: { 
     state === "saved" ? "On this device (tap to remove)" : typeof state === "number" ? `Saving ${state} of ${pages.length}` : state === "error" ? "Saving failed. Tap to retry." : "Save on this device for offline reading";
   return (
     <button type="button" className={`iconBtn offlineBtn ${state === "saved" ? "on" : ""}`} onClick={toggle} title={label} aria-label={label} disabled={typeof state === "number"}>
-      {typeof state === "number" ? `${Math.round((state / Math.max(1, pages.length)) * 100)}%` : state === "saved" ? "📱✓" : state === "error" ? "📱!" : compact ? "📱" : "📱 Save offline"}
+      {typeof state === "number" ? (
+        `${Math.round((state / Math.max(1, pages.length)) * 100)}%`
+      ) : (
+        <>
+          <PhoneIcon />
+          {state === "saved" ? "✓" : state === "error" ? "!" : compact ? "" : " Save offline"}
+        </>
+      )}
     </button>
   );
 }

@@ -5,7 +5,8 @@ import { OfflineHome, fillAdultFlags } from "./offline";
 import { knownState, rememberState } from "./offlineLock";
 import { Toaster, toast, toastError } from "./toast";
 import { Loading } from "./Loading";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { AdultIcon, BellIcon, DiscoverIcon, DownloadIcon, HistoryIcon, HomeIcon, LibraryIcon, LinkIcon, MoonIcon, SearchIcon, SettingsIcon, SourcesIcon, SunIcon, ThemeAutoIcon, UpdateIcon } from "./icons";
 import { AdultButton, AdultDialog } from "./AdultLock";
 import { BackupCard } from "./Backups";
 import { adultState, lockAdult, type AdultState } from "./api";
@@ -37,19 +38,19 @@ interface Status {
 }
 
 
-const NAV: { page: PageName; label: string; icon: string; adultOnly?: boolean }[] = [
-  { page: "home", label: "Home", icon: "🏠" },
-  { page: "search", label: "Search", icon: "🔍" },
-  { page: "library", label: "Library", icon: "📚" },
-  { page: "discover", label: "Discover", icon: "✨" },
-  { page: "discover-18", label: "Discover (18+)", icon: "🔞", adultOnly: true },
-  { page: "downloads", label: "Downloads", icon: "⬇️" },
-  { page: "updates", label: "Updates", icon: "🔔" },
-  { page: "history", label: "History", icon: "🕘" },
+const NAV: { page: PageName; label: string; icon: ReactNode; adultOnly?: boolean }[] = [
+  { page: "home", label: "Home", icon: <HomeIcon /> },
+  { page: "search", label: "Search", icon: <SearchIcon /> },
+  { page: "library", label: "Library", icon: <LibraryIcon /> },
+  { page: "discover", label: "Discover", icon: <DiscoverIcon /> },
+  { page: "discover-18", label: "Discover (18+)", icon: <AdultIcon />, adultOnly: true },
+  { page: "downloads", label: "Downloads", icon: <DownloadIcon /> },
+  { page: "updates", label: "Updates", icon: <BellIcon /> },
+  { page: "history", label: "History", icon: <HistoryIcon /> },
   { page: "liked", label: "Liked", icon: "♥" },
-  { page: "merges", label: "Suggested merges", icon: "🔗" },
-  { page: "sources", label: "Sources", icon: "🧩" },
-  { page: "status", label: "Settings", icon: "⚙️" },
+  { page: "merges", label: "Suggested merges", icon: <LinkIcon /> },
+  { page: "sources", label: "Sources", icon: <SourcesIcon /> },
+  { page: "status", label: "Settings", icon: <SettingsIcon /> },
 ];
 
 const TITLES: Record<PageName, string> = {
@@ -91,7 +92,7 @@ function UpdatePrompt({ onClose }: { onClose: () => void }) {
             if (u.info?.enabled) void startUpdate();
           }}
         >
-          <span aria-hidden="true">⬆️</span>
+          <UpdateIcon />
           <span className="updateText">
             <strong>Update available</strong>
             <small>{u.info?.enabled ? `Install ${u.info.latest ?? "the new version"}` : "See Settings"}</small>
@@ -160,7 +161,7 @@ function TopBar({ title, onMenu }: { title: string; onMenu: () => void }) {
         <img src="/icon.svg" alt="" width={26} height={26} />
         <span>{title}</span>
       </a>
-      <a className="iconBtn" href={pageHref("search")} aria-label="Search">🔍</a>
+      <a className="iconBtn" href={pageHref("search")} aria-label="Search"><SearchIcon /></a>
     </header>
   );
 }
@@ -175,7 +176,7 @@ function TabBar({ current, updates }: { current: PageName | null; updates: numbe
         const n = NAV.find((x) => x.page === p)!;
         return (
           <a key={p} href={pageHref(p)} className={current === p ? "active" : ""} aria-current={current === p ? "page" : undefined}>
-            <span aria-hidden="true">{n.icon}</span>
+            <span className="tabIcon" aria-hidden="true">{n.icon}</span>
             <span>{n.label}</span>
             {p === "updates" && <CountBadge count={updates} className="tabCount" />}
           </a>
@@ -185,10 +186,10 @@ function TabBar({ current, updates }: { current: PageName | null; updates: numbe
   );
 }
 
-const THEMES: { id: Theme; label: string; icon: string }[] = [
-  { id: "system", label: "Auto", icon: "🌗" },
-  { id: "dark", label: "Dark", icon: "🌙" },
-  { id: "light", label: "Light", icon: "☀️" },
+const THEMES: { id: Theme; label: string; icon: ReactNode }[] = [
+  { id: "system", label: "Auto", icon: <ThemeAutoIcon /> },
+  { id: "dark", label: "Dark", icon: <MoonIcon /> },
+  { id: "light", label: "Light", icon: <SunIcon /> },
 ];
 
 /** In the menu: cycles Match device → Dark → Light. */

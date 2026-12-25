@@ -1,4 +1,5 @@
 import { Loading } from "./Loading";
+import { TrashIcon } from "./icons";
 import { toast, toastError } from "./toast";
 import { tidyTitle } from "./titles";
 import { useEffect, useState, type MouseEvent } from "react";
@@ -263,7 +264,7 @@ function ShelfEditor({ cats, onChange, onRestored, onClose }: { cats: Category[]
                 maxLength={40}
                 onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== c.name && run(renameCategory(c.id, e.target.value))}
               />
-              <button type="button" className="iconBtn" aria-label={`Delete ${c.name}`} onClick={() => void remove(c)}>🗑</button>
+              <button type="button" className="iconBtn" aria-label={`Delete ${c.name}`} onClick={() => void remove(c)}><TrashIcon /></button>
             </li>
           ))}
         </ul>

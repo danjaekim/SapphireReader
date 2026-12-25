@@ -69,3 +69,11 @@ test("an Updates row opens the next chapter: the whole row on phones, the button
   }
   await expect(page).toHaveURL(/#\/read\/\d+\/\d+/);
 });
+
+test("menu entries have line icons and keep their names", async ({ page }, info) => {
+  await page.goto("/#/library");
+  const nav = mainNav(page, info);
+  await expect(nav.getByRole("link", { name: "Library", exact: true })).toHaveAttribute("aria-current", "page");
+  for (const name of ["Home", "Search", "Library", "Discover"]) await expect(nav.getByRole("link", { name, exact: true }).locator("svg.icon")).toHaveCount(1);
+  await expect(page.getByText("Discover (18+)")).toHaveCount(0);
+});

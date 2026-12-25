@@ -136,6 +136,7 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | `libraryCheck.ts` | `useLibraryCheck`: starts a check for new chapters and follows its progress (Library, Updates). |
 | `usePaged.ts` | Paged loading with an in-memory cache that restores lists and scroll on Back (`clearPagedCache`), one-page-ahead prefetch and background cover warming (`warmCovers`). |
 | `shared.ts` | Library id cache and toggle, ratings batching, hidden-adult checks (`useHiddenAdult`, `resetHiddenCache`). |
+| `icons.tsx` | The line icons (menu, tab bar, search, theme, lock, shelf delete, phone saving). Typed marks such as ✓ ★ ♥ ✕ stay as text. |
 | `storageSpace.ts` | Room used and left for offline chapters, and how sizes are written. |
 | `updatesCount.tsx` | The number on the Updates tab and menu entry. |
 | `titles.ts` | `tidyTitle`: display-only cleanup of doujin-style titles. An identical copy lives at `server/src/titles.ts` (used for merge suggestions); a test fails if the two differ. |
@@ -269,6 +270,7 @@ Schema changes are made in the `Store` constructor with `CREATE TABLE IF NOT EXI
   18+), notifications test, backups (list, download, restore), app and engine versions with Update now buttons.
 - **Toasts** confirm actions (marks, merges, multi-chapter marks, moves, removals, extension and
   source changes, For you refresh, card add/remove with Undo) and say when adding, removing or checking for chapters failed.
+- **Icons** are one set of simple line drawings in the text colour; the active tab and menu entry show theirs in the accent colour.
 - **PWA**: installable, PNG icons, service worker; offline chapters need https (Tailscale serve).
 
 ## 5. Logic and decisions
@@ -707,8 +709,8 @@ offline chapters use Cache Storage and the service worker, and only work over ht
 - *Saves that fail while online* (Dec 25) use the same queue: no connection, a proxy error, 5xx, 408 or 429 keep the
   save and retry after 5 s, doubling up to 5 minutes (and when the app next opens). Only Sapphire's own 4xx answer
   drops one. Before this, any answer at all emptied the queue, so a restart behind Tailscale lost progress.
-- *Saving many*: series page "📱 Save next 5 to phone" (unread from your place on) and "Save to phone" for
-  ticked chapters (`saveManyOffline`); rows show 📱 when saved here.
+- *Saving many*: series page "Save next 5 to phone" (unread from your place on) and "Save to phone" for
+  ticked chapters (`saveManyOffline`); rows show a phone icon when saved here.
 - *Tidy*: moving forward from a finished chapter removes its copy on this device (toggle on Downloads ›
   On this device, `sapphire.offline.autoRemove`, default on). Offline, the reader's previous/next skip to
   chapters saved here, and the end screen says when none are left.
