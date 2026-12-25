@@ -62,17 +62,19 @@ export function Home() {
           <ul className="row">
             {data.continueReading.map((i) => {
               const p = i.progress!;
-              const pct = i.latestNumber ? Math.min(100, Math.round((Math.max(p.chapterNumber, 0) / i.latestNumber) * 100)) : 0;
+              // Like the Library: your saved place can lag behind chapters you've already finished.
+              const at = Math.max(p.chapterNumber, i.readThrough ?? -1);
+              const pct = i.latestNumber ? Math.min(100, Math.round((Math.max(at, 0) / i.latestNumber) * 100)) : 0;
               return (
                 <li key={i.mangaId} className="gridCard">
                   <a href={i.openChapterId ? readHref(i.mangaId, i.openChapterId) : seriesHref(i.mangaId)} className="gridCover">
                     <img src={thumbnailUrl(i.mangaId)} alt="" loading="lazy" />
                     <span className="badge">{i.unread} unread</span>
                   </a>
-                  <a href={seriesHref(i.mangaId)} className="gridTitle" title={i.title}>{i.title}</a>
+                  <a href={seriesHref(i.mangaId)} className="gridTitle" title={i.title}>{tidyTitle(i.title)}</a>
                   <div className="bar"><i style={{ width: `${pct}%` }} /></div>
                   <span className="muted gridMeta">
-                    {p.chapterNumber >= 0 ? chapterText(p.chapterNumber) : p.chapterName}
+                    {at >= 0 ? chapterText(at) : p.chapterName}
                     {i.latestNumber ? ` of ${Math.floor(i.latestNumber)}` : ""}
                     {i.sourceName ? ` · ${i.sourceName}` : ""}
                   </span>
@@ -101,7 +103,7 @@ export function Home() {
                   <img src={thumbnailUrl(g.cover ?? g.hits[0].mangaId)} alt="" loading="lazy" />
                   {g.hits.length > 1 && <span className="badge">{g.hits.length} sources</span>}
                 </a>
-                <a href={seriesHref(groupOpenId(g))} className="gridTitle" title={g.title}>{g.title}</a>
+                <a href={seriesHref(groupOpenId(g))} className="gridTitle" title={g.title}>{tidyTitle(g.title)}</a>
                 <span className="muted gridMeta">{g.hits.map((h) => h.sourceName).join(", ")}</span>
               </li>
             ))}

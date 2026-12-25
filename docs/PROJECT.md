@@ -153,7 +153,7 @@ Schema changes are made in the `Store` constructor with `CREATE TABLE IF NOT EXI
 
 ## 4. Features (what the user sees)
 
-- **Home**: Continue reading, new chapters for caught-up series, Recommended for you.
+- **Home**: Continue reading (tidied titles and the furthest chapter read, like Library), new chapters for caught-up series, Recommended for you.
 - **Search**: across all in-scope sources; results grouped per series and ranked by how well the
   title matches the query, then number of sources, then each site's own order interleaved
   (`rankByQuery`). Sort (best match, popular, latest, rating, newest, A–Z), stackable genre filter,
@@ -207,7 +207,7 @@ Schema changes are made in the `Store` constructor with `CREATE TABLE IF NOT EXI
   chapters, auto-switch offers, auto-delete read downloads), hidden tags, favorite tags (regular and
   18+), notifications test, backups download, app and engine versions with Update now buttons.
 - **Toasts** confirm actions (marks, merges, multi-chapter marks, moves, removals, extension and
-  source changes, For you refresh, card add/remove with Undo).
+  source changes, For you refresh, card add/remove with Undo) and say when adding, removing or checking for chapters failed.
 - **PWA**: installable, PNG icons, service worker; offline chapters need https (Tailscale serve).
 
 ## 5. Logic and decisions
@@ -733,8 +733,6 @@ Keep this list current: add items when they come up, remove them when done or dr
 - GHCR package visibility: if private, Watchtower needs `/root/.docker/config.json` mounted.
 
 **Approved Dec 25, being built** (numbers from the [improvement list](https://claude.ai/artifact/Y3GryaouDE79LzvLoLxEUU))
-- Bugs: Home
-  titles and chapter numbers (8), silent failures (9).
 - Speed: small covers (3), faster check with progress (4), repeat Discover/Search (10), long chapter lists (11), database
   (12), empty For you (13), saving to the phone (14), Home and Updates rows (15).
 - Reading and library: continuous reading (16), library filters (17), bulk actions (18), reader settings (19).

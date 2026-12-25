@@ -46,7 +46,7 @@ export function Updates() {
 
   async function check() {
     setChecking(true);
-    await refreshLibrary().catch(() => {});
+    await refreshLibrary().catch(() => toastError("Couldn't check for new chapters. Try again."));
     await Promise.all([load(), loadOffers()]);
     setChecking(false);
   }

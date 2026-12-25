@@ -636,6 +636,7 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
       else await removeFromLibrary(mangaId);
     } catch {
       setData((d) => (d ? { ...d, inLibrary: !next } : d));
+      toastError(next ? "Couldn't add it to your library. Try again." : "Couldn't remove it from your library. Try again.");
     }
   }
 

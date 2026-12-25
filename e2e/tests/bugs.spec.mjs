@@ -79,3 +79,26 @@ test("Resuming stays on your page while earlier pages load (no scroll anchoring,
   await page.mouse.wheel(0, 400);
   await expect.poll(place).not.toBe(50);
 });
+
+test("Home shows tidy titles and the furthest chapter you've read", async ({ page }) => {
+  await page.route("**/api/home", async (r) => {
+    const res = await r.fetch();
+    const data = await res.json();
+    Object.assign(data.continueReading[0], { mangaId: 1001, title: "[Artist] A Tidy Name [English] [Digital]", readThrough: 20, latestNumber: 30 });
+    await r.fulfill({ response: res, json: data });
+  });
+  await page.goto("/#/home");
+  const card = page.locator(".gridCard").first();
+  await expect(card.locator(".gridTitle")).toHaveText("A Tidy Name");
+  await expect(card).toContainText("Ch. 20 of 30");
+});
+
+test("A failed library change or check says so", async ({ page }) => {
+  await page.route("**/api/library/**", (r) => (r.request().method() === "GET" ? r.continue() : r.fulfill({ status: 500, json: { error: "no" } })));
+  await page.goto("/#/series/2005");
+  await page.getByRole("button", { name: "Add to library" }).first().click();
+  await expect(page.getByText("Couldn't add it to your library")).toBeVisible();
+  await page.goto("/#/updates");
+  await page.getByRole("button", { name: "Check now" }).click();
+  await expect(page.getByText("Couldn't check for new chapters")).toBeVisible();
+});
