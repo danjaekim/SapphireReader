@@ -249,6 +249,40 @@ describe("for you caching", () => {
     expect(second.computedAt).toBe(first.computedAt);
   });
 
+  it("remembers an empty answer for a few minutes, not longer, and Refresh looks again", async () => {
+    const real = Date.now;
+    try {
+      let calls = 0;
+      const store = new Store(":memory:");
+      store.addToLibrary({ mangaId: 10, sourceId: "1", sourceName: "Asura Scans", title: "Shared Hit" });
+      store.setGenres(10, ["Action", "Murim"]);
+      const down = (async (_u: string, init?: RequestInit) => {
+        if (!String(init?.body).includes("sources {")) return new Response("?", { status: 500 });
+        calls++;
+        return new Response(JSON.stringify({ data: { sources: { nodes: [] } } }));
+      }) as unknown as typeof fetch;
+      const app = await buildApp(config, { fetchImpl: down, store });
+      let now = real();
+      Date.now = () => now;
+      const ask = async (q = "") => (await app.inject({ url: `/api/for-you${q}` })).json();
+      const first = await ask();
+      expect(first.groups).toEqual([]);
+      const after = calls;
+      expect(after).toBeGreaterThan(0);
+      now += 5 * 60_000;
+      expect((await ask()).computedAt).toBe(first.computedAt);
+      now += 6 * 60_000;
+      const later = await ask();
+      expect(later.computedAt).toBe(now);
+      now += 1000;
+      expect((await ask("?refresh=1")).computedAt).toBe(now);
+      // Nothing is saved for a restart to find.
+      expect(store.recCacheGet("for-you", false)).toBeNull();
+    } finally {
+      Date.now = real;
+    }
+  });
+
   it("holds off rebuilding after a library change until the gap has passed, and Refresh forces it", async () => {
     const { store, log, get } = await setup();
     const first = await get();

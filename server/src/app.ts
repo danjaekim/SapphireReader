@@ -411,7 +411,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     store.setSetting(primaryKey(manga.title), JSON.stringify(tags));
     for (const k of [...similarCache.keys()]) if (k.startsWith(`${id}|`)) similarCache.delete(k);
     // You just said what this series is about: For you rebuilds on the next visit instead of waiting out its 3h gap.
-    store.recCacheClear();
+    forgetRecs();
     return { tags };
   });
 
@@ -1042,6 +1042,12 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     }
   });
 
+  /** Merges and primary tags change what recommendations are built from. */
+  function forgetRecs() {
+    store.recCacheClear();
+    recEmpties.clear();
+  }
+
   // ---- "For you" caching ------------------------------------------------------------------------
   // Answers are kept (in the database, so restarts don't lose them) and reused while what they were built
   // from is unchanged. When your library, likes or favorite tags change they're rebuilt, but no sooner than
@@ -1075,9 +1081,13 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     const x = v as { groups?: unknown[]; shelves?: unknown[]; rows?: unknown[] };
     return !(x.groups?.length || x.shelves?.length || x.rows?.length);
   };
+  // An empty answer is remembered for a few minutes only (and not over a restart), so opening the page again
+  // doesn't start the whole search over, while sites that were down get another chance soon.
+  const REC_EMPTY_MS = 10 * 60 * 1000;
+  const recEmpties = new Map<string, { key: string; at: number; value: object }>();
   async function recommend<T extends object>(kind: string, adult: boolean, key: string, refresh: boolean, compute: () => Promise<T>) {
     const stored = store.recCacheGet(kind, adult);
-    // An empty answer (nothing to learn from yet, or the sites didn't answer) is never held on to.
+    // An empty answer (nothing to learn from yet, or the sites didn't answer) is never saved.
     const cached = stored && !recEmpty(stored.value) ? stored : null;
     const now = Date.now();
     let use: { at: number; value: unknown; stale: boolean } | null = null;
@@ -1086,10 +1096,17 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
       if (cached.key === key && age < REC_MAX_AGE_MS) use = { at: cached.at, value: cached.value, stale: false };
       else if (cached.key !== key && age < REC_MIN_GAP_MS) use = { at: cached.at, value: cached.value, stale: true };
     }
+    const slot = `${kind}.${adult ? 1 : 0}`;
+    const nothing = recEmpties.get(slot);
+    if (!use && !refresh && nothing?.key === key && now - nothing.at < REC_EMPTY_MS) use = { at: nothing.at, value: nothing.value, stale: false };
     if (!use) {
       try {
         const value = await compute();
-        if (!recEmpty(value)) store.recCacheSet(kind, adult, key, now, value);
+        if (recEmpty(value)) recEmpties.set(slot, { key, at: now, value });
+        else {
+          recEmpties.delete(slot);
+          store.recCacheSet(kind, adult, key, now, value);
+        }
         use = { at: now, value, stale: false };
       } catch (err) {
         // The sources aren't answering: an older answer beats an error.
@@ -1332,7 +1349,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
   }
   const mergesChanged = () => {
     refreshAliases();
-    store.recCacheClear();
+    forgetRecs();
     similarCache.clear();
     chapterCache.clear();
   };

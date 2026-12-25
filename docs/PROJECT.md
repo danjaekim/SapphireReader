@@ -473,7 +473,8 @@ source's current latest. Separate from move offers (§5.7), which still search a
   up to 24 h. When the taste changes they rebuild on the next visit, but no sooner than 3 h after the
   last build (`REC_MIN_GAP_MS`); meanwhile the page says "taste changed since" and offers
   **Refresh** (`?refresh=1`). Not interested, hidden tags, owned series and 18+ marks are filtered
-  at read time, so they never force a rebuild. Empty answers are never saved; failed rebuilds fall
+  at read time, so they never force a rebuild. An empty answer is never saved,
+  only remembered in memory for 10 minutes (`REC_EMPTY_MS`, Dec 25), so a visit doesn't start the search over each time; failed rebuilds fall
   back to the last answer. Merges still clear all saved answers.
 
 ### 5.6 Titles, merges and display
