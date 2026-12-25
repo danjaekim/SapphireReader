@@ -1,3 +1,4 @@
+import { useDialog } from "./useDialog";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Loading } from "./Loading";
@@ -45,17 +46,15 @@ export function CompareSheet({ a, b, onMerged, onClose }: { a: CompareSide; b: C
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<{ number: number; label: string; pages: (string[] | null)[]; index: number } | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
+  const dialog = useDialog(onClose);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      window.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [onClose]);
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -126,7 +125,7 @@ export function CompareSheet({ a, b, onMerged, onClose }: { a: CompareSide; b: C
   // On the body, so it sits above the phone tab bar and the series page's pinned bar.
   return createPortal(
     <div className="sheetBackdrop" onClick={onClose}>
-      <div className="sheet tall compareSheet" role="dialog" aria-modal="true" aria-label="Compare before merging" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialog} className="sheet tall compareSheet" role="dialog" aria-modal="true" aria-label="Compare before merging" onClick={(e) => e.stopPropagation()}>
         <div className="sheetHandle" aria-hidden="true" />
         <header className="filterSheetHead">
           <h3>Compare before merging</h3>

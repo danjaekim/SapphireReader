@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useDialog } from "./useDialog";
+import { useState, type ReactNode } from "react";
 import { bulkDownload, bulkRead, bulkRemove, bulkRestore, bulkShelves, type Category, type LibraryItem } from "./api";
 import { forgetLibraryIds } from "./shared";
 import { tidyTitle } from "./titles";
@@ -147,14 +148,10 @@ export function LibrarySelectBar({
 }
 
 function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const dialog = useDialog(onClose);
   return (
     <div className="sheetBackdrop" onClick={onClose}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.stopPropagation()}>
+      <div ref={dialog} className="sheet" role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.stopPropagation()}>
         <div className="sheetHandle" aria-hidden="true" />
         <h3>{label}</h3>
         {children}

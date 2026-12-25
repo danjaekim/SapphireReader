@@ -1,3 +1,4 @@
+import { useDialog } from "./useDialog";
 import { Loading } from "./Loading";
 import { applyCopies, copyGroups, defaultCopy } from "./copies";
 import { ProgressBar, type PageProgress } from "./progress";
@@ -554,12 +555,7 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
   const [bakaPicking, setBakaPicking] = useState(false);
   // One sheet for the less-used controls (18+, version, merges, MangaBaka match), so the page stays readable.
   const [managing, setManaging] = useState(false);
-  useEffect(() => {
-    if (!managing) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setManaging(false);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [managing]);
+  const manageDialog = useDialog(() => setManaging(false));
   // "Keep it here" on the MangaBaka 18+ question; remembered on this device when 18+ mode is locked (marking needs it unlocked).
   const [bakaAdultKept, setBakaAdultKept] = useState(false);
   useEffect(() => {
@@ -901,7 +897,7 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
                 </dl>
                 {managing && (
                   <div className="sheetBackdrop" onClick={() => setManaging(false)}>
-                    <div className="sheet tall filterSheet manageSheet" role="dialog" aria-modal="true" aria-label="Manage series" onClick={(e) => e.stopPropagation()}>
+                    <div ref={manageDialog} className="sheet tall filterSheet manageSheet" role="dialog" aria-modal="true" aria-label="Manage series" onClick={(e) => e.stopPropagation()}>
                       <div className="sheetHandle" aria-hidden="true" />
                       <header className="filterSheetHead">
                         <h3>Manage series</h3>
@@ -1744,6 +1740,7 @@ function VersionChip({ mangaId, version, preferred, onChanged }: { mangaId: numb
  * Each choice applies as soon as it's tapped.
  */
 function DisplaySheet({ mangaId, listings, preferred, onChange, onVersions, onClose }: { mangaId: number; listings: MergedName[]; preferred: string | null; onChange: (c: DisplayChoice) => Promise<void>; onVersions: () => Promise<void>; onClose: () => void }) {
+  const dialog = useDialog(onClose);
   const [previews, setPreviews] = useState<Record<string, { sourceName: string | null; description: string; available: boolean }> | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -1752,16 +1749,13 @@ function DisplaySheet({ mangaId, listings, preferred, onChange, onVersions, onCl
       (r) => live && setPreviews(Object.fromEntries(r.items.map((i) => [i.key, i]))),
       () => live && setPreviews({}),
     );
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       live = false;
-      window.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [mangaId, onClose]);
+  }, [mangaId]);
   const choose = async (c: DisplayChoice) => {
     setBusy(true);
     await onChange(c);
@@ -1771,7 +1765,7 @@ function DisplaySheet({ mangaId, listings, preferred, onChange, onVersions, onCl
   const descChosen = listings.some((m) => m.shows?.description);
   return (
     <div className="sheetBackdrop" onClick={onClose}>
-      <div className="sheet tall filterSheet mergeSheet" role="dialog" aria-modal="true" aria-label="Name, cover and description" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialog} className="sheet tall filterSheet mergeSheet" role="dialog" aria-modal="true" aria-label="Name, cover and description" onClick={(e) => e.stopPropagation()}>
         <div className="sheetHandle" aria-hidden="true" />
         <header className="filterSheetHead">
           <h3>Name, cover &amp; description</h3>
@@ -1847,20 +1841,18 @@ const WEIGHT_LABEL: Record<string, string> = { core: "core to the story", defini
 
 /** Pick which MangaBaka entry a series is, say it isn't there, or go back to automatic. */
 function BakaSheet({ title, current, onPick, onAuto, onClose }: { title: string; current: BakaInfo | null; onPick: (id: number | null) => void; onAuto: () => void; onClose: () => void }) {
+  const dialog = useDialog(onClose);
   const [q, setQ] = useState(title);
   const [busy, setBusy] = useState(false);
   const [found, setFound] = useState<BakaHit[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      window.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [onClose]);
+  }, []);
   const run = async (e?: FormEvent) => {
     e?.preventDefault();
     if (!q.trim()) return;
@@ -1877,7 +1869,7 @@ function BakaSheet({ title, current, onPick, onAuto, onClose }: { title: string;
   const manual = current?.match?.manual || current?.status === "none-manual";
   return (
     <div className="sheetBackdrop" onClick={onClose}>
-      <div className="sheet tall filterSheet mergeSheet" role="dialog" aria-modal="true" aria-label="MangaBaka entry" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialog} className="sheet tall filterSheet mergeSheet" role="dialog" aria-modal="true" aria-label="MangaBaka entry" onClick={(e) => e.stopPropagation()}>
         <div className="sheetHandle" aria-hidden="true" />
         <header className="filterSheetHead">
           <h3>MangaBaka entry</h3>
@@ -1888,7 +1880,7 @@ function BakaSheet({ title, current, onPick, onAuto, onClose }: { title: string;
           Search by name, or paste its MangaBaka address or number.
         </p>
         <form className="mergeFind" onSubmit={run}>
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, address or number" aria-label="MangaBaka name, address or number" autoFocus />
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, address or number" aria-label="MangaBaka name, address or number" data-autofocus />
           <button type="submit" className="button small" disabled={busy || !q.trim()}>{busy ? "Searching…" : "Search"}</button>
         </form>
         <div className="filterSheetBody">
@@ -1919,20 +1911,18 @@ function BakaSheet({ title, current, onPick, onAuto, onClose }: { title: string;
 }
 
 function MergeSheet({ title, selfIds, selfTitles, onPick, onClose }: { title: string; selfIds: number[]; selfTitles: string[]; onPick: (title: string, mangaId: number) => void; onClose: () => void }) {
+  const dialog = useDialog(onClose);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [found, setFound] = useState<SeriesGroup[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      window.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [onClose]);
+  }, []);
   const run = async (e: FormEvent) => {
     e.preventDefault();
     if (q.trim().length < 2 && !/^\d+$/.test(q.trim())) return;
@@ -1971,7 +1961,7 @@ function MergeSheet({ title, selfIds, selfTitles, onPick, onClose }: { title: st
   };
   return (
     <div className="sheetBackdrop" onClick={onClose}>
-      <div className="sheet tall filterSheet mergeSheet" role="dialog" aria-modal="true" aria-label="Merge with another listing" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialog} className="sheet tall filterSheet mergeSheet" role="dialog" aria-modal="true" aria-label="Merge with another listing" onClick={(e) => e.stopPropagation()}>
         <div className="sheetHandle" aria-hidden="true" />
         <header className="filterSheetHead">
           <h3>Merge with another listing</h3>
@@ -1981,7 +1971,7 @@ function MergeSheet({ title, selfIds, selfTitles, onPick, onClose }: { title: st
           Find how another source names <strong>{tidyTitle(title)}</strong>, by name or by the number in its address (/series/1234). Once merged, both show up as one series with all their sources, and your reading carries across.
         </p>
         <form className="mergeFind" onSubmit={run}>
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="The other name, or its series number" aria-label="The other name or series number" autoFocus />
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="The other name, or its series number" aria-label="The other name or series number" data-autofocus />
           <button type="submit" className="button small" disabled={busy || (q.trim().length < 2 && !/^\d+$/.test(q.trim()))}>{busy ? "Searching…" : "Search"}</button>
         </form>
         <div className="filterSheetBody">

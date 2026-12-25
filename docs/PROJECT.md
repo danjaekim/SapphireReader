@@ -136,6 +136,7 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | `libraryCheck.ts` | `useLibraryCheck`: starts a check for new chapters and follows its progress (Library, Updates). |
 | `usePaged.ts` | Paged loading with an in-memory cache that restores lists and scroll on Back (`clearPagedCache`), one-page-ahead prefetch and background cover warming (`warmCovers`). |
 | `shared.ts` | Library id cache and toggle, ratings batching, hidden-adult checks (`useHiddenAdult`, `resetHiddenCache`). |
+| `useDialog.ts` | Focus and Escape for every dialog. A new dialog puts its ref on the `role="dialog"` element. |
 | `icons.tsx` | The line icons (menu, tab bar, search, theme, lock, shelf delete, phone saving). Typed marks such as ✓ ★ ♥ ✕ stay as text. |
 | `storageSpace.ts` | Room used and left for offline chapters, and how sizes are written. |
 | `updatesCount.tsx` | The number on the Updates tab and menu entry. |
@@ -270,6 +271,9 @@ Schema changes are made in the `Store` constructor with `CREATE TABLE IF NOT EXI
   18+), notifications test, backups (list, download, restore), app and engine versions with Update now buttons.
 - **Toasts** confirm actions (marks, merges, multi-chapter marks, moves, removals, extension and
   source changes, For you refresh, card add/remove with Undo) and say when adding, removing or checking for chapters failed.
+- **Pop-ups from the keyboard** (`useDialog.ts`, used by every dialog): focus moves into it when it opens (onto a
+  text field only where there's no touch keyboard to pop up), Tab and Shift+Tab stay inside (plus a toast's button),
+  Escape closes the top one and nothing behind it (the reader doesn't also leave), and focus goes back to what opened it.
 - **Icons** are one set of simple line drawings in the text colour; the active tab and menu entry show theirs in the accent colour.
 - **PWA**: installable, PNG icons, service worker; offline chapters need https (Tailscale serve).
 

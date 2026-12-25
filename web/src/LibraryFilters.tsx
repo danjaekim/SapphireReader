@@ -1,3 +1,4 @@
+import { useDialog } from "./useDialog";
 import { useEffect, useState, type ReactNode } from "react";
 import { READING_STATES, type FilterChoice, type LibraryFilters, type ReadingState } from "./libraryFilter";
 
@@ -82,22 +83,20 @@ export function LibraryFilterBar({
 function ChoiceSheet({ title, hint, choices, selected, onApply, onClose }: { title: string; hint: string; choices: FilterChoice[]; selected: string[]; onApply: (ids: string[]) => void; onClose: () => void }) {
   const [draft, setDraft] = useState(selected);
   const [find, setFind] = useState("");
+  const dialog = useDialog(onClose);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      window.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [onClose]);
+  }, []);
   const needle = find.trim().toLowerCase();
   const shown = choices.filter((c) => draft.includes(c.id) || c.label.toLowerCase().includes(needle));
   const long = choices.length > 12;
   return (
     <div className="sheetBackdrop" onClick={onClose}>
-      <div className={`sheet filterSheet ${long ? "tall" : "sourceSheet"}`} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+      <div ref={dialog} className={`sheet filterSheet ${long ? "tall" : "sourceSheet"}`} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="sheetHandle" aria-hidden="true" />
         <header className="filterSheetHead">
           <h3>{title}</h3>

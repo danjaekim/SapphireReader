@@ -1,4 +1,5 @@
 import { expect, test } from "../app.mjs";
+import { chapterId } from "../engine.mjs";
 
 test.use({ library: "polish" });
 
@@ -76,4 +77,66 @@ test("menu entries have line icons and keep their names", async ({ page }, info)
   await expect(nav.getByRole("link", { name: "Library", exact: true })).toHaveAttribute("aria-current", "page");
   for (const name of ["Home", "Search", "Library", "Discover"]) await expect(nav.getByRole("link", { name, exact: true }).locator("svg.icon")).toHaveCount(1);
   await expect(page.getByText("Discover (18+)")).toHaveCount(0);
+});
+
+const inDialog = (page) => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'));
+
+test("a pop-up takes focus, keeps Tab inside, closes on Escape and gives focus back", async ({ page }) => {
+  await page.goto("/#/library");
+  const opener = page.getByRole("button", { name: /shelves/i }).first();
+  await opener.focus();
+  await page.keyboard.press("Enter");
+  const sheet = page.getByRole("dialog", { name: "Shelves" });
+  await expect(sheet).toBeFocused();
+  for (let i = 0; i < 15; i++) {
+    await page.keyboard.press(i < 10 ? "Tab" : "Shift+Tab");
+    expect(await inDialog(page)).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(opener).toBeFocused();
+});
+
+test("Escape in the reader's settings closes them and stays in the chapter", async ({ page }) => {
+  await page.goto(`/#/read/1014/${chapterId(1014, 1)}`);
+  const gear = page.getByRole("button", { name: "Reading settings" });
+  await expect(page.locator(".strip img").first()).not.toHaveClass(/pending/);
+  // A tap on the page brings up the bars.
+  await page.mouse.click(page.viewportSize().width / 2, 300);
+  await gear.click();
+  const sheet = page.getByRole("dialog", { name: "Reading settings" });
+  await expect(sheet).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(gear).toBeFocused();
+  await expect(page).toHaveURL(/#\/read\/1014\//);
+});
+
+test("a pop-up that follows another hands focus back to what opened the first", async ({ page }, info) => {
+  await page.goto("/#/series/1015");
+  const manage = page.getByRole("button", { name: /Manage/ });
+  await manage.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("dialog", { name: "Manage series" }).getByRole("button", { name: "Merge", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Merge with another listing" });
+  const search = sheet.getByRole("searchbox");
+  // On a touch screen the keyboard stays down until you tap the field.
+  if (info.project.name === "phone") await expect(sheet).toBeFocused();
+  else await expect(search).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(manage).toBeFocused();
+});
+
+test("the PIN pad still takes typed digits, and Escape closes it", async ({ page }, info) => {
+  await page.goto("/#/home");
+  if (info.project.name === "phone") await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("button", { name: /Debug mode/ }).click();
+  const sheet = page.getByRole("dialog", { name: "Debug mode" });
+  await expect(sheet).toBeFocused();
+  await page.keyboard.type("123");
+  await expect(sheet.getByLabel("3 digits entered")).toBeAttached();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  if (info.project.name === "phone") await expect(page.getByRole("button", { name: "Open menu" })).toBeFocused();
 });

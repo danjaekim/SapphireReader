@@ -1,3 +1,4 @@
+import { useDialog } from "./useDialog";
 import { Loading } from "./Loading";
 import { tidyTitle } from "./titles";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type TouchEvent } from "react";
@@ -62,6 +63,7 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
   const loadedPages = loadedIn[chapterId] ?? (NONE as Record<number, PageSize>);
   const [prefs, setPrefs] = useState<ReaderPrefs>({ mode: "scroll", direction: "ltr" });
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsDialog = useDialog(() => setSettingsOpen(false));
   const [look, setLook] = useState<ReaderSettings>(loadSettings);
   const [playing, setPlaying] = useAutoScroll(look.speed);
   // Paged mode: one step past the last page shows the end-of-chapter screen.
@@ -666,7 +668,7 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
 
       {settingsOpen && (
         <div className="sheetBackdrop" onClick={() => setSettingsOpen(false)}>
-          <div className="sheet" role="dialog" aria-modal="true" aria-label="Reading settings" onClick={(e) => e.stopPropagation()}>
+          <div ref={settingsDialog} className="sheet" role="dialog" aria-modal="true" aria-label="Reading settings" onClick={(e) => e.stopPropagation()}>
             <div className="sheetHandle" aria-hidden="true" />
             <h3>Reading mode</h3>
             <div className="segmented" role="radiogroup" aria-label="Reading mode">

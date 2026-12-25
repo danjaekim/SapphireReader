@@ -1264,3 +1264,6 @@ a.bakaTag:hover { border-color: var(--accent); }
 .restoreFacts { display: grid; gap: 2px; margin: 0 0 12px; }
 .restoreFacts dt { color: var(--muted); font-size: 0.85em; }
 .restoreFacts dd { margin: 0 0 8px; }
+
+/* A dialog takes focus itself when it opens (useDialog.ts); only its controls show a ring. */
+.sheet:focus { outline: none; }

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useDialog } from "./useDialog";
+import { useEffect, useRef, useState } from "react";
 import { deviceSend, getJson, send } from "./api";
 import { toastError } from "./toast";
 
@@ -179,14 +180,8 @@ async function restored(id: string, onSlow: () => void): Promise<BackupList["las
 function RestoreSheet({ chosen, onClose }: { chosen: Chosen; onClose: () => void }) {
   const [state, setState] = useState<"ask" | "working" | "slow">("ask");
   const working = state !== "ask";
-  const cancel = useRef<HTMLButtonElement>(null);
-  useEffect(() => cancel.current?.focus(), []);
-  const close = useCallback(() => !working && onClose(), [working, onClose]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [close]);
+  const close = () => !working && onClose();
+  const dialog = useDialog(close);
 
   async function restore() {
     setState("working");
@@ -208,7 +203,7 @@ function RestoreSheet({ chosen, onClose }: { chosen: Chosen; onClose: () => void
 
   return (
     <div className="sheetBackdrop" onClick={close}>
-      <div className="sheet restoreSheet" role="dialog" aria-modal="true" aria-label="Restore a backup" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialog} className="sheet restoreSheet" role="dialog" aria-modal="true" aria-label="Restore a backup" onClick={(e) => e.stopPropagation()}>
         <div className="sheetHandle" aria-hidden="true" />
         <h3>Restore {chosen.label}?</h3>
         {working ? (
@@ -228,7 +223,7 @@ function RestoreSheet({ chosen, onClose }: { chosen: Chosen; onClose: () => void
             <p>Your library, reading progress and settings go back to how they were in the backup. Anything since then is lost, on every device.</p>
             <p className="muted small">A copy of how things are now is saved first, so you can undo this from the same list. Your PIN and downloaded chapters stay as they are, and Debug mode locks again.</p>
             <div className="sheetActions">
-              <button type="button" className="button secondary" ref={cancel} onClick={onClose}>Cancel</button>
+              <button type="button" className="button secondary" data-autofocus onClick={onClose}>Cancel</button>
               <button type="button" className="button" onClick={() => void restore()}>Replace my library with this backup</button>
             </div>
           </>

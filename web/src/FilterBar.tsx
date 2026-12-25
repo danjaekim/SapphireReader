@@ -1,3 +1,4 @@
+import { useDialog } from "./useDialog";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { genreList, sources as loadSources, type GenreScope } from "./api";
 import { canonKey, canonLabel } from "./genres";
@@ -195,20 +196,18 @@ function GenreSheet({ selected, scope, onApply, onClose }: { selected: string[];
   const [draft, setDraft] = useState(selected);
   const [all, setAll] = useState<{ name: string; sources: number }[] | null>(null);
   const [filter, setFilter] = useState("");
+  const dialog = useDialog(onClose);
 
   useEffect(() => {
     genreList(scope).then((r) => setAll(r.genres), () => setAll([]));
   }, [scope]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      window.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [onClose]);
+  }, []);
 
   const chosen = new Set(draft.map(canonKey));
   const f = filter.trim().toLowerCase();
@@ -218,7 +217,7 @@ function GenreSheet({ selected, scope, onApply, onClose }: { selected: string[];
 
   return (
     <div className="sheetBackdrop" onClick={onClose}>
-      <div className="sheet tall filterSheet" role="dialog" aria-modal="true" aria-label="Genres" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialog} className="sheet tall filterSheet" role="dialog" aria-modal="true" aria-label="Genres" onClick={(e) => e.stopPropagation()}>
         <div className="sheetHandle" aria-hidden="true" />
         <header className="filterSheetHead">
           <h3>Genres</h3>
@@ -259,21 +258,19 @@ function GenreSheet({ selected, scope, onApply, onClose }: { selected: string[];
 
 /** Pick which sources to search; none picked means all of them. */
 function SourceSheet({ list, selected, onApply, onClose }: { list: { id: string; name: string }[]; selected: string[]; onApply: (ids: string[]) => void; onClose: () => void }) {
+  const dialog = useDialog(onClose);
   const [draft, setDraft] = useState(selected);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      window.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [onClose]);
+  }, []);
   const toggle = (id: string) => setDraft((d) => (d.includes(id) ? d.filter((x) => x !== id) : [...d, id]));
   return (
     <div className="sheetBackdrop" onClick={onClose}>
-      <div className="sheet filterSheet sourceSheet" role="dialog" aria-modal="true" aria-label="Sources" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialog} className="sheet filterSheet sourceSheet" role="dialog" aria-modal="true" aria-label="Sources" onClick={(e) => e.stopPropagation()}>
         <div className="sheetHandle" aria-hidden="true" />
         <header className="filterSheetHead">
           <h3>Sources</h3>

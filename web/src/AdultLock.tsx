@@ -1,3 +1,4 @@
+import { useDialog } from "./useDialog";
 import { useEffect, useRef, useState } from "react";
 import { LockIcon, UnlockIcon } from "./icons";
 import { lockAdult, setAdultPin, unlockAdult, type AdultState } from "./api";
@@ -30,7 +31,7 @@ export function AdultDialog({ state, onChange, onClose }: { state: AdultState; o
   const [current, setCurrent] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const dialog = useRef<HTMLDivElement>(null);
+  const dialog = useDialog(onClose);
   const [keys, setKeys] = useState<PasskeyInfo[] | null>(null);
   const canFace = passkeysSupported();
 
@@ -143,26 +144,29 @@ export function AdultDialog({ state, onChange, onClose }: { state: AdultState; o
     }
   }
 
-  // Typing works as well as tapping; Esc closes.
+  // Typing works as well as tapping (Esc and focus are useDialog's).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
       if (step === "on") return;
+      // Enter on a button other than the keypad (Cancel, Use Face ID) presses just that button.
+      const button = (e.target as HTMLElement).closest("button");
+      if (e.key === "Enter" && button && !button.closest(".keypad")) return;
       if (/^\d$/.test(e.key)) setPin((p) => (p.length < 8 ? p + e.key : p));
       else if (e.key === "Backspace") setPin((p) => p.slice(0, -1));
-      else if (e.key === "Enter") void submit();
+      else if (e.key === "Enter") {
+        e.preventDefault();
+        void submit();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  useEffect(() => dialog.current?.focus(), []);
-
   const press = (d: string) => setPin((p) => (p.length < 8 ? p + d : p));
 
   return (
     <div className="sheetBackdrop" onClick={onClose}>
-      <div className="sheet pinSheet" role="dialog" aria-modal="true" aria-label="Debug mode" ref={dialog} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+      <div className="sheet pinSheet" role="dialog" aria-modal="true" aria-label="Debug mode" ref={dialog} onClick={(e) => e.stopPropagation()}>
         <div className="sheetHandle" aria-hidden="true" />
         <h3>{prompts[step]}</h3>
         {step === "on" ? (

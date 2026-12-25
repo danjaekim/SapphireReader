@@ -1,3 +1,4 @@
+import { useDialog } from "./useDialog";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Loading } from "./Loading";
 import { ago } from "./util";
@@ -136,6 +137,7 @@ interface ChangelogEntry {
 
 /** Every version (one per change), newest first: what's new since the installed one, then what you have. */
 function ChangelogSheet({ current, latest, onClose }: { current?: string; latest?: string | null; onClose: () => void }) {
+  const dialog = useDialog(onClose);
   const [entries, setEntries] = useState<ChangelogEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -147,17 +149,12 @@ function ChangelogSheet({ current, latest, onClose }: { current?: string; latest
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Couldn't load the changelog."));
   }, []);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
   const at = entries && current ? entries.findIndex((e) => e.version === current) : -1;
   const latestAt = entries && latest ? entries.findIndex((e) => e.version === latest) : -1;
   const when = (iso: string) => (iso ? new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "");
   return (
     <div className="sheetBackdrop" onClick={onClose}>
-      <div className="sheet tall changelogSheet" role="dialog" aria-modal="true" aria-label="Changelog" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialog} className="sheet tall changelogSheet" role="dialog" aria-modal="true" aria-label="Changelog" onClick={(e) => e.stopPropagation()}>
         <div className="sheetHandle" aria-hidden="true" />
         <header className="filterSheetHead">
           <h3>Changelog</h3>

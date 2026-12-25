@@ -1,3 +1,4 @@
+import { useDialog } from "./useDialog";
 import { Loading } from "./Loading";
 import { TrashIcon } from "./icons";
 import { toast, toastError } from "./toast";
@@ -216,6 +217,7 @@ export function Library({ params }: { params: URLSearchParams }) {
 
 /** Add, rename and remove shelves (e.g. Reading, Plan to read, Dropped). */
 function ShelfEditor({ cats, onChange, onRestored, onClose }: { cats: Category[]; onChange: (c: Category[]) => void; onRestored: () => void; onClose: () => void }) {
+  const dialog = useDialog(onClose);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const run = async (p: Promise<{ categories: Category[] }>) => {
@@ -251,7 +253,7 @@ function ShelfEditor({ cats, onChange, onRestored, onClose }: { cats: Category[]
   };
   return (
     <div className="sheetBackdrop" onClick={onClose}>
-      <div className="sheet shelfSheet" role="dialog" aria-modal="true" aria-label="Shelves" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialog} className="sheet shelfSheet" role="dialog" aria-modal="true" aria-label="Shelves" onClick={(e) => e.stopPropagation()}>
         <div className="sheetHandle" aria-hidden="true" />
         <h3>Shelves</h3>
         <p className="muted small">Sort your library onto shelves like Reading, Plan to read or Dropped. A series can be on more than one.</p>
