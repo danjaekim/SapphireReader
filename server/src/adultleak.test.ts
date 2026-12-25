@@ -71,6 +71,17 @@ describe("18+ leaks while locked", () => {
     expect(dl.queue).toBeNull();
   });
 
+  it("leaves 18+ series out of the Updates tab number", async () => {
+    const { app, store } = await seeded();
+    const count = async () => (await app.inject({ url: "/api/updates/count" })).json().count;
+    const rows = async () => (await app.inject({ url: "/api/updates" })).json().items.length;
+    expect(await count()).toBe(0);
+    store.addToLibrary({ mangaId: 800, sourceId: "1", sourceName: "Asura", title: "Plain One" });
+    store.addUpdate({ mangaId: 800, title: "Plain One", sourceName: "Asura", adult: false, latestNumber: 3, newCount: 1, caughtUp: true });
+    expect(await count()).toBe(1);
+    expect(await rows()).toBe(1);
+  });
+
   it("refuses the 18+ recommendation and Discover routes", async () => {
     const { app } = await seeded();
     for (const url of ["/api/for-you?adult=1", "/api/for-you/deep?adult=1", "/api/for-you/also-liked?adult=1", "/api/discover?adult=1"]) {

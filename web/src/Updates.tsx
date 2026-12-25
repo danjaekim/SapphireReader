@@ -3,6 +3,7 @@ import { tidyTitle } from "./titles";
 import { toast, toastError } from "./toast";
 import { acceptSwitch, dismissSwitch, switchOffers, thumbnailUrl, updatesFeed, type SwitchOffer, type UpdateRow } from "./api";
 import { useLibraryCheck } from "./libraryCheck";
+import { setUpdatesCount } from "./updatesCount";
 import { navigate, readHref, seriesHref } from "./route";
 import { ago, chapterText } from "./util";
 
@@ -16,6 +17,7 @@ export function Updates() {
     updatesFeed().then(
       (r) => {
         setItems(r.items);
+        setUpdatesCount(r.items.length);
         setChecked(r.lastCheckedAt);
       },
       (e: unknown) => setError(e instanceof Error ? e.message : "Couldn't load updates."),
@@ -41,7 +43,8 @@ export function Updates() {
   }
   async function notNow(o: SwitchOffer) {
     setOffers((list) => list.filter((x) => x.mangaId !== o.mangaId));
-    await dismissSwitch(o.mangaId).catch(() => loadOffers());
+    // A dismissed move can bring that series' own row back.
+    await dismissSwitch(o.mangaId).then(load, () => loadOffers());
   }
 
   const check = useLibraryCheck(() => {

@@ -136,6 +136,7 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | `libraryCheck.ts` | `useLibraryCheck`: starts a check for new chapters and follows its progress (Library, Updates). |
 | `usePaged.ts` | Paged loading with an in-memory cache that restores lists and scroll on Back (`clearPagedCache`), one-page-ahead prefetch and background cover warming (`warmCovers`). |
 | `shared.ts` | Library id cache and toggle, ratings batching, hidden-adult checks (`useHiddenAdult`, `resetHiddenCache`). |
+| `updatesCount.tsx` | The number on the Updates tab and menu entry. |
 | `titles.ts` | `tidyTitle`: display-only cleanup of doujin-style titles. An identical copy lives at `server/src/titles.ts` (used for merge suggestions); a test fails if the two differ. |
 | `offline.tsx`, `parallel.ts`, `useDownloads.ts` | On-device offline chapters (Cache Storage, https only), `saveManyOffline`, auto-remove setting, `OfflineHome`; NAS downloads. |
 | `windowing.ts` | Draws only the rows near the screen of a long list (the series page's chapters). |
@@ -241,7 +242,9 @@ Schema changes are made in the `Store` constructor with `CREATE TABLE IF NOT EXI
   `readThrough` (furthest finished chapter on any source) when it's ahead of the saved place.
 - **Discover / Discover (18+)**: For you, Popular, Latest, Top rated, Newest, A–Z, genre filters
   with sort, source filter, Select mode to mark many series 18+ / not 18+ at once.
-- **Updates**: new chapters, "Check now", and move offers (see §5.7).
+- **Updates**: new chapters, "Check now", and move offers (see §5.7). The tab and menu entry show how many rows of new
+  chapters it has (`updatesCount.tsx`, `GET /api/updates/count`; 18+ ones only while unlocked; 99+ above 99, nothing at
+  zero or offline), asked again on each page change, on coming back to the app and after a check the page followed.
 - **History**: everything opened, filterable, removable.
 - **Liked** (nav, route `liked`, Dan Dec 5): every series you ♥'d, in the library or not, newest like first
   (`GET /api/likes`, `store.likes`; 18+ ones only while unlocked). Tabs All / Not 18+ / 18+ appear only while 18+ mode

@@ -48,6 +48,9 @@ export function libraryRoutes(ctx: AppContext): Library {
     lastCheckedAt: store.lastChecked(),
   }));
 
+  // The number on the Updates tab: the same rows, without working out what each one opens.
+  app.get("/api/updates/count", async (req) => ({ count: store.updateFeed({ includeAdult: gate.unlocked(req.headers.cookie) }).length }));
+
   // Everything the home page needs that comes from Sapphire's own database (recommendations load separately).
   app.get("/api/home", async (req) => {
     const unlocked = gate.unlocked(req.headers.cookie);

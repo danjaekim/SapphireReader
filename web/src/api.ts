@@ -664,6 +664,7 @@ export interface UpdateRow {
   openChapterId?: number | null;
   detectedAt: string;
 }
+export const updatesCount = () => getJson<{ count: number }>("/api/updates/count").then((r) => r.count);
 export const updatesFeed = () => getJson<{ items: UpdateRow[]; lastCheckedAt: string | null }>("/api/updates");
 export interface HomeData {
   libraryCount: number;

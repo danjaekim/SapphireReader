@@ -25,6 +25,7 @@ import { SeriesPage } from "./SeriesPage";
 import { Sources } from "./Sources";
 import { TrackerSettings } from "./Trackers";
 import { Updates } from "./Updates";
+import { CountBadge, useUpdatesCount } from "./updatesCount";
 import { clearPagedCache } from "./usePaged";
 import { resetHiddenCache } from "./shared";
 import { navigate, pageHref, useRoute, type PageName } from "./route";
@@ -112,6 +113,7 @@ function SideNav({
   onAdult,
   open,
   onClose,
+  updates,
 }: {
   current: PageName | null;
   adult: AdultState;
@@ -119,6 +121,7 @@ function SideNav({
   /** On phones (and in the reader) the menu is a drawer that slides in. */
   open: boolean;
   onClose: () => void;
+  updates: number;
 }) {
   return (
     <>
@@ -133,6 +136,7 @@ function SideNav({
             <a key={n.page} className="navItem" href={pageHref(n.page)} onClick={onClose} aria-current={n.page === current ? "page" : undefined} title={n.label}>
               <span className="navIcon" aria-hidden="true">{n.icon}</span>
               <span className="navLabel">{n.label}</span>
+              {n.page === "updates" && <CountBadge count={updates} className="navBadge on" />}
               {n.page === "status" && <UpdateDot />}
             </a>
           ))}
@@ -164,7 +168,7 @@ function TopBar({ title, onMenu }: { title: string; onMenu: () => void }) {
 const TABS: PageName[] = ["home", "search", "library", "discover", "updates"];
 
 /** Phones: the main pages one tap away at the bottom; everything else stays in the ☰ menu. */
-function TabBar({ current }: { current: PageName | null }) {
+function TabBar({ current, updates }: { current: PageName | null; updates: number }) {
   return (
     <nav className="tabbar" aria-label="Main">
       {TABS.map((p) => {
@@ -173,6 +177,7 @@ function TabBar({ current }: { current: PageName | null }) {
           <a key={p} href={pageHref(p)} className={current === p ? "active" : ""} aria-current={current === p ? "page" : undefined}>
             <span aria-hidden="true">{n.icon}</span>
             <span>{n.label}</span>
+            {p === "updates" && <CountBadge count={updates} className="tabCount" />}
           </a>
         );
       })}
@@ -474,6 +479,7 @@ export function App() {
   }, []);
   const route = useRoute();
   const offline = useOffline();
+  const updates = useUpdatesCount(adult.unlocked, offline);
   // Chapters saved on this device before offline mode don't say whether they're 18+; fill that in once.
   useEffect(() => {
     if (!offline) void fillAdultFlags().catch(() => undefined);
@@ -524,6 +530,7 @@ export function App() {
         adult={adult}
         onAdult={() => { setMenuOpen(false); setAdultOpen(true); }}
         open={menuOpen}
+        updates={updates}
         onClose={() => setMenuOpen(false)}
       />
       {adultOpen && <AdultDialog state={adult} onChange={onAdult} onClose={() => setAdultOpen(false)} />}
@@ -598,7 +605,7 @@ export function App() {
         )}
         </ErrorBoundary>
       </main>
-      <TabBar current={route.name === "series" ? null : page} />
+      <TabBar current={route.name === "series" ? null : page} updates={updates} />
     </div>
   );
 }

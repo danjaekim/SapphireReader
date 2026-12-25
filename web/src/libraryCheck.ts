@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { libraryCheck, startLibraryCheck, type CheckStatus } from "./api";
 import { toastError } from "./toast";
+import { refreshUpdatesCount } from "./updatesCount";
 
 /**
  * "Check for new chapters": starts the check on the server and follows how far it is. A check that's already
@@ -34,6 +35,7 @@ export function useLibraryCheck(onDone: () => void): { pressed: boolean; label: 
     const own = started.current;
     stop(own && s.failed > 0 ? `Couldn't check ${s.failed} of ${s.total} series. Their sources didn't answer.` : null);
     done.current();
+    refreshUpdatesCount();
   }, []);
 
   function stop(problem: string | null) {
