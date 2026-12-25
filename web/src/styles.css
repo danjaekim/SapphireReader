@@ -189,6 +189,8 @@ a { color: var(--fg); }
 .chapters { list-style: none; margin: 8px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .chapters li { display: flex; background: var(--panel); }
 .chapters li + li { border-top: 1px solid var(--line); }
+/* Stands in for the rows of a long list that are off screen. */
+.chapters li.chGap { display: block; border-top: 0; }
 .chapters a { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 12px; text-decoration: none; }
 .chapters a:hover { background: var(--line); }
 .chapters .date { margin-left: auto; padding-left: 8px; flex: none; white-space: nowrap; }

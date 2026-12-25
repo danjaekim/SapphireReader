@@ -1,4 +1,4 @@
-import { chapterId, PAGES } from "../engine.mjs";
+import { chapterId, LONG, LONG_CHAPTERS, PAGES } from "../engine.mjs";
 import { expect, test } from "../app.mjs";
 
 const savedOnDevice = (page, id) =>
@@ -41,4 +41,56 @@ test("A page that fails leaves the chapter unsaved, and trying again works", asy
   await page.unroute(/\/api\/read\/.*\/4(\?|$)/);
   await retry.click();
   await expect(page.getByRole("button", { name: "On this device (tap to remove)" })).toBeVisible();
+});
+
+test.describe("A series with 1,200 chapters", () => {
+  const rows = (page) => page.locator(".chapters li[data-row]");
+  const row = (page, n) => page.locator(`.chapters li:has(a[href="#/read/${LONG}/${chapterId(LONG, n)}"])`);
+  /** Scrolls whichever scrolls (the list on a wide screen, the page on a phone) by a share of its height. */
+  const scrollList = (page, share) =>
+    page.evaluate((to) => {
+      const list = document.querySelector(".chapters");
+      if (list.scrollHeight > list.clientHeight + 1) list.scrollTop = list.scrollHeight * to;
+      else window.scrollTo(0, list.getBoundingClientRect().top + window.scrollY + list.offsetHeight * to);
+    }, share);
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto(`/#/series/${LONG}`);
+    await expect(row(page, LONG_CHAPTERS)).toBeAttached();
+  });
+
+  test("draws only the rows near the screen, wherever you scroll", async ({ page }) => {
+    expect(await rows(page).count()).toBeLessThan(200);
+    const height = () => page.evaluate(() => document.querySelector(".chapters").scrollHeight);
+    const before = await height();
+    await scrollList(page, 0.5);
+    await expect(row(page, 600)).toBeInViewport();
+    await scrollList(page, 1);
+    await expect(row(page, 1)).toBeAttached();
+    expect(await rows(page).count()).toBeLessThan(200);
+    // The scrollbar stays honest: gaps are as tall as the rows they replace.
+    expect(Math.abs((await height()) - before)).toBeLessThan(before * 0.02);
+  });
+
+  test("sort, Find chapter and shift-click over rows that aren't drawn", async ({ page }) => {
+    await page.getByRole("button", { name: /^Sorted newest first/ }).click();
+    await expect(row(page, 1)).toBeAttached();
+    await row(page, 2).getByRole("checkbox").click();
+    await scrollList(page, 0.5);
+    await expect(row(page, 600)).toBeInViewport();
+    await row(page, 600).getByRole("checkbox").click({ modifiers: ["Shift"] });
+    await expect(page.getByText("599 selected")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByPlaceholder("Find chapter").fill("777");
+    await expect(rows(page)).toHaveCount(1);
+    await row(page, 777).locator("a").click();
+    await expect(page).toHaveURL(new RegExp(`#/read/${LONG}/${chapterId(LONG, 777)}$`));
+  });
+
+  test("Tab keeps moving down past the rows first drawn", async ({ page }) => {
+    await rows(page).nth(38).locator("a").focus();
+    for (let i = 0; i < 24; i++) await page.keyboard.press("Tab");
+    const at = await page.evaluate(() => Number(document.activeElement.closest("[data-row]")?.dataset.row));
+    expect(at).toBeGreaterThan(42);
+  });
 });

@@ -5,6 +5,10 @@ import { deflateSync, crc32 } from "node:zlib";
 export const SOURCES = ["Asura Scans", "MangaFire", "ManhuaUS", "Mangafreak"];
 export const CHAPTERS = 30;
 export const PAGES = 8;
+/** A series with a very long chapter list. */
+export const LONG = 1900;
+export const LONG_CHAPTERS = 1200;
+const chaptersIn = (mangaId) => (mangaId === LONG ? LONG_CHAPTERS : CHAPTERS);
 export const chapterId = (mangaId, number) => mangaId * 10_000 + number;
 export const sourceOf = (mangaId) => 1 + (mangaId % SOURCES.length);
 const FIRST = ["Iron", "Crimson", "Silent", "Returning", "Hidden", "Broken", "Azure", "Last", "Endless", "Fallen", "Golden", "Night"];
@@ -37,7 +41,7 @@ const covers = [0, 1, 2, 3, 4, 5].map((i) => png(600, 850, i));
 const pages = [0, 1, 2, 3].map((i) => png(800, 1000, i));
 
 const chapters = (mangaId) =>
-  Array.from({ length: CHAPTERS }, (_, i) => ({
+  Array.from({ length: chaptersIn(mangaId) }, (_, i) => ({
     id: chapterId(mangaId, i + 1),
     name: `Chapter ${i + 1}`,
     chapterNumber: i + 1,

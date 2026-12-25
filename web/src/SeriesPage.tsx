@@ -13,6 +13,7 @@ import { SwitchSource } from "./SwitchSource";
 import { genreHref, goBack, mbTagHref, pageHref, readHref, searchHref } from "./route";
 import { TrackerLinkCard } from "./Trackers";
 import { useSeriesDownloads } from "./useDownloads";
+import { useWindowedRows } from "./windowing";
 import { resetHiddenCache, useRating } from "./shared";
 import { clearPagedCache } from "./usePaged";
 import { canonKey } from "./genres";
@@ -742,6 +743,8 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
         (c) => !jump.trim() || chapterLabel(c).toLowerCase().includes(jump.trim().toLowerCase()) || c.name.toLowerCase().includes(jump.trim().toLowerCase()),
       )
     : [];
+  // Only the rows near the screen are drawn (a 1,200-chapter series would otherwise put 11,000 elements on the page).
+  const rows = useWindowedRows(listRef, listed.length, `${mangaId}|${newestFirst}|${jump}|${offline}`);
   const picked = data ? data.chapters.filter((c) => selected.has(c.id)) : [];
   const allPicked = listed.length > 0 && listed.every((c) => selected.has(c.id));
 
@@ -1422,10 +1425,10 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
                 )}
                 {data.chapters.length === 0 && refreshing && <ChapterSkeleton rows={8} />}
                 <ul ref={listRef} className={`chapters ${selected.size > 0 ? "picking" : ""} ${offline ? "noPick" : ""}`} style={listMax ? { maxHeight: listMax } : undefined}>
-                  {listed.map((c) => {
+                  {rows.flatMap((b) => b.gap !== undefined ? [<li key={`gap${b.start}`} className="chGap" aria-hidden="true" style={{ height: b.gap }} />] : listed.slice(b.start, b.end).map((c, n) => {
                     const on = selected.has(c.id);
                     return (
-                      <li key={c.id} className={`${readIds.has(c.id) ? "read" : ""} ${on ? "picked" : ""}`}>
+                      <li key={c.id} data-row={b.start + n} aria-setsize={listed.length} aria-posinset={b.start + n + 1} className={`${readIds.has(c.id) ? "read" : ""} ${on ? "picked" : ""}`}>
                         {!offline && (
                         <button
                           type="button"
@@ -1476,7 +1479,7 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
                         )}
                       </li>
                     );
-                  })}
+                  }))}
                 </ul>
               </div>
               )}

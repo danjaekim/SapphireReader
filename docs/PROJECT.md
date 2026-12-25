@@ -124,6 +124,7 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | `shared.ts` | Library id cache and toggle, ratings batching, hidden-adult checks (`useHiddenAdult`, `resetHiddenCache`). |
 | `titles.ts` | `tidyTitle`: display-only cleanup of doujin-style titles. An identical copy lives at `server/src/titles.ts` (used for merge suggestions); a test fails if the two differ. |
 | `offline.tsx`, `parallel.ts`, `useDownloads.ts` | On-device offline chapters (Cache Storage, https only), `saveManyOffline`, auto-remove setting, `OfflineHome`; NAS downloads. |
+| `windowing.ts` | Draws only the rows near the screen of a long list (the series page's chapters). |
 | `toast.tsx` | `toast()` / `toastError()` confirmations. |
 | `update.tsx`, `theme.ts`, `util.ts`, `Loading.tsx`, `styles.css` | Update cards, light/dark/auto theme, helpers, spinner, all styles (CSS variables for both themes). |
 
@@ -182,7 +183,9 @@ Schema changes are made in the `Store` constructor with `CREATE TABLE IF NOT EXI
   read/unread, download), "mark earlier chapters read?" prompt, "Also on" other sources with chapter
   counts and version tags, Similar series, AniList tracking, like, add to library with shelves,
   18+ marks, merge tools (merge by name or series number, unmerge, name/cover/description choice,
-  version labels), detailed MangaBaka tags with a match picker (§5.10). On phones, once the title and Read button scroll out of view, a bar pinned to the
+  version labels), detailed MangaBaka tags with a match picker (§5.10). Lists of more than 80 chapters draw only the rows
+  near the screen, 40 at a time (`useWindowedRows` in `windowing.ts`, Dec 25), so the browser's own "find in page" only
+  sees those; Find chapter searches them all. On phones, once the title and Read button scroll out of view, a bar pinned to the
   top (back, cover, title, Start reading / Continue) slides in (`pinBar` in `SeriesPage.tsx`, portaled to
   `body` so it sits above the top bar).
 - **Reader**: scroll (webtoon) or paged mode (LTR/RTL), per device with fallback to shared prefs,
