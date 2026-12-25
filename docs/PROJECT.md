@@ -705,22 +705,34 @@ the first fallback only gets the banner once the previous version has this code.
 
 - `cd server && npm ci && npx vitest run`: all server tests (and `titles.ts`, shared with the web app).
 - `cd web && npx tsc --noEmit -p .`: type check the web app.
+- `cd e2e && npm ci && npm test`: opens the main screens in a real browser at phone and desktop size (build `web/`
+  first). `e2e/app.mjs` starts a fake engine (`engine.mjs`) and the real server on free ports with a new seeded database
+  (`seed.ts`) per worker, blocks the internet, and fails a test when the page throws. CI runs it before building the
+  image. Playwright is pinned to the version the cloud workspace has.
 - Local run: `cd server && npm run dev` and `cd web && npm run dev`.
-- The cloud sandbox can't reach the manga sites; UI changes are checked against a fake engine
-  (a harness that builds the app with a stubbed `fetchImpl` and drives it with Playwright).
+- The cloud sandbox can't reach the manga sites; UI changes are checked against the fake engine above.
 
 ## 7. Open questions and tasks
 
 Keep this list current: add items when they come up, remove them when done or dropped.
 
 **Waiting on Dan**
-- Add an app password and close the engine port (4567 still published from Phase 0)? Asked, no
-  answer yet.
+- Add an app password? Asked, no answer yet.
 - Discover: keep Popular/Latest/Top rated/Newest/A–Z as tabs, or one "Browse" tab with a Sort
   dropdown? Offered, no answer yet.
 - Tailscale HTTPS works (Dan, Nov 23). `PUBLIC_URL` may still be the LAN http address; set it to the https
   address so notification taps open over https.
 - GHCR package visibility: if private, Watchtower needs `/root/.docker/config.json` mounted.
+
+**Approved Dec 25, being built** (numbers from the [improvement list](https://claude.ai/artifact/Y3GryaouDE79LzvLoLxEUU))
+- Bugs: next unread from Home and Library (1), lost progress saves (2), error screen (5), iPhone resume drift (7), Home
+  titles and chapter numbers (8), silent failures (9).
+- Speed: small covers (3), faster check with progress (4), repeat Discover/Search (10), long chapter lists (11), database
+  (12), empty For you (13), saving to the phone (14), Home and Updates rows (15).
+- Reading and library: continuous reading (16), library filters (17), bulk actions (18), reader settings (19).
+- Polish: Updates count (20), shelf delete (21), phone storage (22), Updates rows (23), icons (24), pop-up keyboard use (25).
+- Upkeep: restore and second backup place (6), download retries (26), checks without alerts (27), file-serving library
+  (28), logs and old cached data (29), closing engine port 4567, splitting `app.ts` and `SeriesPage.tsx` (31, last).
 
 **Deferred by Dan (revisit later)**
 - MangaFire refusing requests (§5.3): Dan won't solve puzzles by hand, and is fine waiting for the next stable engine

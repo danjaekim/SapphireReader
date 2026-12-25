@@ -1,0 +1,118 @@
+// A stand-in for the source engine (Suwayomi): made-up series, chapters and pages, answered from memory.
+import http from "node:http";
+import { deflateSync, crc32 } from "node:zlib";
+
+export const SOURCES = ["Asura Scans", "MangaFire", "ManhuaUS", "Mangafreak"];
+export const CHAPTERS = 30;
+export const PAGES = 8;
+export const chapterId = (mangaId, number) => mangaId * 10_000 + number;
+export const sourceOf = (mangaId) => 1 + (mangaId % SOURCES.length);
+const FIRST = ["Iron", "Crimson", "Silent", "Returning", "Hidden", "Broken", "Azure", "Last", "Endless", "Fallen", "Golden", "Night"];
+const SECOND = ["Monarch", "Swordsman", "Academy", "Dungeon", "Physician", "Regressor", "Tower", "Emperor", "Hunter", "Alchemist", "Knight", "Library"];
+const GENRES = ["Action", "Fantasy", "Murim", "Romance", "Drama", "Comedy", "Isekai", "School Life", "Horror", "System"];
+/** Unique for ids 1000 to 1143 and 2000 to 2143. */
+export const titleOf = (id) => `The ${FIRST[id % 12]} ${SECOND[Math.floor((id % 1000) / 12) % 12]}${id >= 2000 ? " Returns" : ""}`;
+export const genresOf = (id) => GENRES.slice(id % 6, (id % 6) + 4);
+
+/** A plain-coloured but real PNG, so image code has something true to work on. */
+function png(width, height, hue) {
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(width, 0);
+  head.writeUInt32BE(height, 4);
+  head.set([8, 2, 0, 0, 0], 8);
+  const row = Buffer.alloc(1 + width * 3);
+  for (let x = 0; x < width; x++) row.set([(hue * 40) % 256, (x * 255) / width, 120], 1 + x * 3);
+  const pixels = Buffer.concat(Array(height).fill(row));
+  return Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), chunk("IHDR", head), chunk("IDAT", deflateSync(pixels)), chunk("IEND", Buffer.alloc(0))]);
+}
+const covers = [0, 1, 2, 3, 4, 5].map((i) => png(600, 850, i));
+const pages = [0, 1, 2, 3].map((i) => png(800, 1000, i));
+
+const chapters = (mangaId) =>
+  Array.from({ length: CHAPTERS }, (_, i) => ({
+    id: chapterId(mangaId, i + 1),
+    name: `Chapter ${i + 1}`,
+    chapterNumber: i + 1,
+    uploadDate: String(1.7e12 + i * 86_400_000),
+    scanlator: null,
+    realUrl: null,
+  }));
+
+const manga = (id) => ({
+  id,
+  sourceId: String(sourceOf(id)),
+  title: titleOf(id),
+  thumbnailUrl: "/thumbnail",
+  author: "A. Author",
+  artist: "B. Artist",
+  description: "A made-up story about a hero who has to start over.",
+  genre: genresOf(id),
+  status: "ONGOING",
+  initialized: true,
+  realUrl: "https://example.com/series",
+});
+
+function answer(query, v) {
+  if (query.includes("aboutServer")) return { aboutServer: { name: "Suwayomi", version: "v2.0.0", buildType: "Stable" } };
+  if (query.includes("fetchSourceManga")) {
+    const page = v.input.page ?? 1;
+    const source = Number(v.input.source);
+    const list = Array.from({ length: 12 }, (_, i) => 2000 + (page - 1) * 48 + i * 4 + (source - 1)).filter((id) => id < 2144);
+    const wanted = (v.input.query ?? "").toLowerCase();
+    const mangas = list.filter((id) => titleOf(id).toLowerCase().includes(wanted)).map((id) => ({ id, title: titleOf(id), thumbnailUrl: "/thumbnail" }));
+    return { fetchSourceManga: { mangas, hasNextPage: page < 3 } };
+  }
+  if (query.includes("fetchChapterPages")) {
+    const id = v.input.chapterId;
+    const at = `/api/v1/manga/${Math.floor(id / 10_000)}/chapter/${id % 10_000}/page/`;
+    return { fetchChapterPages: { pages: Array.from({ length: PAGES }, (_, i) => at + i) } };
+  }
+  if (query.includes("fetchChapters(")) return { fetchChapters: { chapters: chapters(v.input.mangaId) } };
+  if (query.includes("fetchManga(")) return { fetchManga: { manga: manga(v.input.id) } };
+  if (query.includes("chapters(condition")) return { chapters: { nodes: chapters(v.id) } };
+  if (query.includes("manga(id")) return { manga: manga(v.id) };
+  if (/\bsources\s*\{/.test(query)) {
+    return { sources: { nodes: SOURCES.map((name, i) => ({ id: String(i + 1), name, lang: "en", isNsfw: false })) } };
+  }
+  return {};
+}
+
+/** Starts it on a free port. `delay(kind)` may return milliseconds to wait, for tests of slow sources. */
+export async function startEngine() {
+  const engine = { delay: () => 0, url: "", close: () => {} };
+  const pause = async (kind) => {
+    const ms = engine.delay(kind);
+    if (ms) await new Promise((r) => setTimeout(r, ms));
+  };
+  const server = http.createServer(async (req, res) => {
+    const cover = /\/manga\/(\d+)\/thumbnail/.exec(req.url);
+    const page = /\/page\/(\d+)/.exec(req.url);
+    if (cover || page) {
+      await pause(cover ? "cover" : "page");
+      res.setHeader("content-type", "image/png");
+      res.end(cover ? covers[Number(cover[1]) % covers.length] : pages[Number(page[1]) % pages.length]);
+      return;
+    }
+    let body = "";
+    for await (const part of req) body += part;
+    const { query = "", variables = {} } = JSON.parse(body || "{}");
+    await pause("query");
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ data: answer(query, variables) }));
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  engine.url = `http://127.0.0.1:${server.address().port}`;
+  engine.close = () => {
+    server.closeAllConnections();
+    server.close();
+  };
+  return engine;
+}
