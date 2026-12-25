@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { chapterPages } from "./api";
 import { readHere } from "./connection";
+import { inParallel } from "./parallel";
 import { pageHref, readHref } from "./route";
 import { tidyTitle } from "./titles";
 
@@ -11,6 +12,8 @@ import { tidyTitle } from "./titles";
  */
 const CACHE = "sapphire-offline-v1";
 const INDEX = "/offline/chapter/";
+/** Pages fetched at the same time, like the NAS downloader. */
+const PAGES_AT_ONCE = 3;
 
 export interface OfflineChapter {
   mangaId: number;
@@ -60,12 +63,13 @@ export async function saveOffline(mangaId: number, chapterId: number, pages: str
   await cache.add(`/api/chapters/${chapterId}/pages`);
   await cache.add(`/api/manga/${mangaId}/thumbnail`).catch(() => {});
   let done = 0;
-  for (const src of pages) {
+  // The chapter only counts as saved once its index entry is written below, after every page is in.
+  await inParallel(pages, PAGES_AT_ONCE, async (src, i) => {
     const res = await fetch(src);
-    if (!res.ok) throw new Error(`Page ${done + 1} didn't download.`);
+    if (!res.ok) throw new Error(`Page ${i + 1} didn't download.`);
     await cache.put(src, res);
     onProgress?.(++done);
-  }
+  });
   const c = data.chapters.find((x) => x.id === chapterId);
   const entry: OfflineChapter = {
     mangaId,

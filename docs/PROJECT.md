@@ -123,7 +123,7 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | `usePaged.ts` | Paged loading with an in-memory cache that restores lists and scroll on Back (`clearPagedCache`), one-page-ahead prefetch and background cover warming (`warmCovers`). |
 | `shared.ts` | Library id cache and toggle, ratings batching, hidden-adult checks (`useHiddenAdult`, `resetHiddenCache`). |
 | `titles.ts` | `tidyTitle`: display-only cleanup of doujin-style titles. An identical copy lives at `server/src/titles.ts` (used for merge suggestions); a test fails if the two differ. |
-| `offline.tsx`, `useDownloads.ts` | On-device offline chapters (Cache Storage, https only), `saveManyOffline`, auto-remove setting, `OfflineHome`; NAS downloads. |
+| `offline.tsx`, `parallel.ts`, `useDownloads.ts` | On-device offline chapters (Cache Storage, https only), `saveManyOffline`, auto-remove setting, `OfflineHome`; NAS downloads. |
 | `toast.tsx` | `toast()` / `toastError()` confirmations. |
 | `update.tsx`, `theme.ts`, `util.ts`, `Loading.tsx`, `styles.css` | Update cards, light/dark/auto theme, helpers, spinner, all styles (CSS variables for both themes). |
 
@@ -615,6 +615,9 @@ offline chapters use Cache Storage and the service worker, and only work over ht
   Series / Failed), the chapter downloading now with its page bar, and Up next in queue order (4 shown, "+ N more", Clear
   waiting → `DELETE /api/downloads/queue`). `queue` on `GET /api/downloads` (`queueOverview`); the batch (`Downloader.batch`,
   memory only) runs from the queue leaving empty until it's empty again. While locked, 18+ chapters aren't counted or named in it at all.
+
+- *Saving to this device* fetches three pages at a time (`PAGES_AT_ONCE`, `inParallel` in `parallel.ts`; Dec 25), like the
+  NAS downloader. A page that fails stops the rest, and the chapter only counts as saved once every page is in.
 
 **Offline mode on phones** (Dan, Nov 23, all four parts):
 - *Detection* (`connection.ts`): every API call goes through `apiFetch`; a failed connection, a proxy's own 502-504 page
