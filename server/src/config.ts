@@ -3,6 +3,8 @@ export interface Config {
   host: string;
   webDir: string;
   dataDir: string;
+  /** A folder on another drive that also gets the daily backup. Empty: none. */
+  backupDir2: string;
   engineUrl: string;
   engineUser: string;
   enginePassword: string;
@@ -34,6 +36,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     host: env.HOST ?? "0.0.0.0",
     webDir: env.WEB_DIR ?? "./public",
     dataDir: env.DATA_DIR ?? "./data",
+    backupDir2: env.BACKUP_DIR_2 ?? "",
     engineUrl: (env.ENGINE_URL ?? "http://engine:4567").replace(/\/+$/, ""),
     engineUser: env.ENGINE_USER ?? "",
     enginePassword: env.ENGINE_PASSWORD ?? "",

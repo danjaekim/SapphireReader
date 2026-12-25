@@ -24,7 +24,8 @@ import { alsoLiked } from "./alsoliked.js";
 import { deepRecommendations } from "./deep.js";
 import { discover, FAVORITES_ID, FAVORITES_WEIGHT, commonFactor, primaryBrowse, recommendShelves, similarTo, type DiscoverSort, type LikedSeries } from "./discover.js";
 import { Downloader, mimeForFile } from "./downloader.js";
-import { backupName, snapshot } from "./backup.js";
+import { backupName } from "./backup.js";
+import { restoreRoutes } from "./restore.js";
 import { anilistSearch, anilistSetProgress, anilistViewer } from "./tracker.js";
 import { checkLibrary, SourceTurns } from "./checker.js";
 import { RecentMap } from "./recent.js";
@@ -85,6 +86,8 @@ declare module "fastify" {
 export interface AppOptions {
   fetchImpl?: typeof fetch;
   store?: Store;
+  /** Stops this process so it starts again (Docker does that); without it a backup can't be restored. */
+  restart?: () => void;
   /** MangaBaka client (tests pass one with no spacing between calls). */
   baka?: MangaBaka;
 }
@@ -721,6 +724,11 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
       rmSync(file, { force: true });
     }
   });
+
+  // In its own scope: it accepts file uploads, which no other route should.
+  await app.register(async (scope) =>
+    restoreRoutes(scope, { store, dirs: config, open: (req) => gate.unlocked(req.headers.cookie) || !gate.pinSet(), restart: options.restart }),
+  );
 
   // ---- Trackers (AniList) ----
   app.get("/api/trackers", async () => ({

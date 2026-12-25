@@ -7,6 +7,7 @@ import { Toaster, toast, toastError } from "./toast";
 import { Loading } from "./Loading";
 import { useEffect, useState } from "react";
 import { AdultButton, AdultDialog } from "./AdultLock";
+import { BackupCard } from "./Backups";
 import { adultState, lockAdult, type AdultState } from "./api";
 import { Discover, forgetForYou } from "./Discover";
 import { Downloads } from "./Downloads";
@@ -590,14 +591,7 @@ export function App() {
                 {adult.unlocked && <FavoriteTagsCard adult />}
                 <HiddenTagsCard />
                 <TrackerSettings />
-                <section className="card">
-                  <h3>Backup</h3>
-                  <p className="muted">
-                    Sapphire saves a copy of your library and progress every day on the NAS (data/app/backups, last 7 days).
-                    You can also download one now.
-                  </p>
-                  <a className="button small" href="/api/backup" download>Download backup</a>
-                </section>
+                <BackupCard key={`backups-${scopeTag}`} />
               </>
             )}
           </>

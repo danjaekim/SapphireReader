@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { normalizeTitle } from "./search.js";
 
 export interface LibraryEntry {
@@ -169,6 +169,12 @@ export interface SourceHealth {
   lastFail: string | null;
   lastError: string | null;
 }
+
+/**
+ * Saved in the database (`user_version`), so a backup from a newer Sapphire isn't restored into an older one.
+ * Raise it when a change to the tables would make an older version misread them; a new table or column doesn't.
+ */
+export const SCHEMA_VERSION = 1;
 
 /** Everything Sapphire remembers, in one SQLite file on the NAS volume. */
 export class Store {
@@ -360,6 +366,7 @@ export class Store {
       this.db.exec("DELETE FROM mb_links WHERE mb_id IS NULL");
       this.setSetting("mb_links_v", "2");
     }
+    if ((this.db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version < SCHEMA_VERSION) this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     this.db.exec("CREATE TABLE IF NOT EXISTS rec_cache (kind TEXT NOT NULL, adult INTEGER NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY (kind, adult))");
   }
 
@@ -1049,6 +1056,45 @@ export class Store {
 
   close(): void {
     this.db.close();
+  }
+
+  /** How much is in here, to compare with a backup. */
+  summary(): { series: number; chaptersRead: number; lastRead: string | null } {
+    const one = <T>(sql: string) => this.db.prepare(sql).get() as T;
+    return {
+      series: one<{ n: number }>("SELECT COUNT(*) AS n FROM library").n,
+      chaptersRead: one<{ n: number }>("SELECT COUNT(*) AS n FROM chapters_read").n,
+      lastRead: one<{ at: string | null }>("SELECT MAX(updated_at) AS at FROM progress").at,
+    };
+  }
+
+  /**
+   * For a backup about to replace `current`: takes over what describes this NAS today rather than your library.
+   * That's the list of downloaded chapters (it has to match the files on disk) and, if a PIN is set, the PIN and
+   * passkeys, so an old backup can't bring back a forgotten PIN or drop the lock. Everyone starts out locked.
+   */
+  keepFrom(current: Store): void {
+    const copy = (table: string) => {
+      this.db.exec(`DELETE FROM ${table}`);
+      for (const row of current.db.prepare(`SELECT * FROM ${table}`).all() as Record<string, SQLInputValue>[]) {
+        const columns = Object.keys(row);
+        this.db.prepare(`INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`).run(...columns.map((c) => row[c]));
+      }
+    };
+    this.db.exec("BEGIN");
+    try {
+      copy("downloads");
+      const pin = current.getSetting("adult_pin");
+      if (pin !== null) {
+        this.setSetting("adult_pin", pin);
+        copy("adult_passkeys");
+      }
+      this.db.exec("DELETE FROM settings WHERE key = 'adult_sessions'");
+      this.db.exec("COMMIT");
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
   }
 
   /** Writes a consistent copy of the whole database to `path` (safe while the app is running). */

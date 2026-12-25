@@ -222,6 +222,14 @@ export async function send(method: string, url: string, body?: unknown, keepaliv
   return out;
 }
 
+/** Sends a file from this device as it is. */
+export async function deviceSend(url: string, file: File) {
+  const res = await apiFetch(url, { method: "POST", headers: { ...deviceHeaders(), "content-type": "application/octet-stream" }, body: file });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((out as { error?: string }).error ?? (res.status === 413 ? "That file is too big to be a Sapphire backup." : `Request failed (${res.status})`));
+  return out;
+}
+
 export const library = () => getJson<{ items: LibraryItem[] }>("/api/library");
 /** The chapter "Continue reading" opens for a library series (null when there's nothing left to read on its source). */
 export const openChapter = (mangaId: number) => getJson<{ chapterId: number | null }>(`/api/manga/${mangaId}/open`).then((r) => r.chapterId);

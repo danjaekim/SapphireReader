@@ -78,9 +78,13 @@ services:
       # Only if the Sapphire package or repo is private: a read-only GitHub token (README, "Updating")
       # so Settings can see the newest published image. Not needed while both are public.
       # - UPDATE_GITHUB_TOKEN=github_pat_CHANGE_ME
+      # A second copy of the daily backup on another drive (README, "Backups"). Also uncomment its volume below.
+      # - BACKUP_DIR_2=/backup2
     volumes:
       # Library and reading progress live here. Back up this folder.
       - ./data/app:/data
+      # Only with BACKUP_DIR_2: a folder of its own on a different drive. Create it first; the left side is yours to change.
+      # - /volume1/sapphire-backups:/backup2
     ports:
       - "8080:8080"
     networks:

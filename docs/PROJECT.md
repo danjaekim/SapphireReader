@@ -31,7 +31,7 @@ Sources come from community Keiyoushi (Mihon/Tachiyomi) extensions. Sapphire shi
 | Remote access | Tailscale as a whole-NAS container in host network mode ([`deploy/docker-compose.tailscale.yml`](../deploy/docker-compose.tailscale.yml)). HTTPS through `tailscale serve` (README has the steps). Any published NAS port is reachable over the tailnet at `http://<nas-name>:<port>`. |
 | Image | Built by GitHub Actions ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) on every push to `main`, published to `ghcr.io/danjaekim/sapphire:latest`. Watchtower pulls it every 6 h, or at once through Settings > Update now. |
 | Repo | github.com/danjaekim/SapphireReader (public, so the version check needs no token). |
-| Data | `DATA_DIR` (`/data` in the image): `app/sapphire.db` (SQLite through `node:sqlite`), `app/backups` (daily snapshots, newest 7 kept), downloaded chapters and covers, `covers/` (small copies of covers, up to 300 MB; safe to delete). |
+| Data | `DATA_DIR` (`/data` in the image): `app/sapphire.db` (SQLite through `node:sqlite`), `app/backups` (daily snapshots, newest 7 kept, and up to 3 made before a restore), `app/restore` (a restore on its way), downloaded chapters and covers, `covers/` (small copies of covers, up to 300 MB; safe to delete). |
 
 Workflow decisions: changes go straight to `main` (no PRs). Commit messages end with the
 co-author and session lines the session asks for. Never put credentials, PINs or tokens in the
@@ -104,13 +104,15 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | `updater.ts`, `engineupdate.ts` | "Is a newer version out?" for the app (GHCR digests + commits) and the engine (GitHub releases); asking Watchtower to update. |
 | `extensions.ts` | Install/update/remove extensions through the engine. |
 | `librarybulk.ts` | The Library's Select mode: shelves, mark read, download, remove and restore for many series at once. |
-| `backup.ts` | Daily database snapshot. |
+| `backup.ts` | Daily database snapshot, the copy in the second place, listing them. |
+| `restore.ts` | Checking a backup, staging it, swapping it in at the next start, undoing that; `/api/backups*` routes. |
 | `test-engine.ts`, `*.test.ts` | Fake engine and vitest tests (web code is tested from here too, e.g. `titles.test.ts`). |
 
 **Web (`web/src`)**
 
 | File | What it does |
 | --- | --- |
+| `Backups.tsx` | Settings > Backup: the list, second place status, restore sheet. |
 | `main.tsx`, `App.tsx` | Entry, shell (side menu on desktop; top bar, drawer and bottom tab bar on phones), routing, Settings page sections (theme, automation, hidden tags, favorite tags, notifications, backups, updates), `<Toaster/>`. |
 | `route.ts` | Hash routes: `#/` pages (`home, search, library, discover, discover-18, downloads, updates, history, sources, status`=Settings, `merges`), `#/series/:id`, `#/read/:id/:chapter` (`?page=N`, counted from 0, opens that page; with no `page` it resumes your saved place). |
 | `ErrorBoundary.tsx` | Error screen (Reload, Go to Home) when a page crashes while drawing: one inside the menus that clears when you go elsewhere, one around the whole app. |
@@ -242,7 +244,7 @@ Schema changes are made in the `Store` constructor with `CREATE TABLE IF NOT EXI
   not, skip a source in checks, genre support per source.
 - **Settings** (route `status`): theme (auto/light/dark), automation (auto-download next N
   chapters, auto-switch offers, auto-delete read downloads), hidden tags, favorite tags (regular and
-  18+), notifications test, backups download, app and engine versions with Update now buttons.
+  18+), notifications test, backups (list, download, restore), app and engine versions with Update now buttons.
 - **Toasts** confirm actions (marks, merges, multi-chapter marks, moves, removals, extension and
   source changes, For you refresh, card add/remove with Undo) and say when adding, removing or checking for chapters failed.
 - **PWA**: installable, PNG icons, service worker; offline chapters need https (Tailscale serve).
@@ -712,8 +714,31 @@ points (`detailItems`: `- ` lines, else one per sentence; trailers dropped) show
 check) or can't be reached it reads the public `commits/main.atom` feed instead (last 20, `commitsFeed`), cached 10 min). Software update has a Changelog link ("What's new in the latest version"
 when one is available) opening a sheet: Installed and Latest tagged, versions newer than installed marked New, ones
 not yet built "Not ready yet". Commit subjects are therefore written as plain user-facing lines (CLAUDE.md). Update now asks Watchtower over its HTTP
-API; the engine updates only on request. The database is snapshotted daily (7 kept) and can be
-downloaded from Settings.
+API; the engine updates only on request.
+
+**Backups and restore (Dan, Dec 25):** the database is snapshotted daily into `backups/` (7 kept; written aside, then
+renamed) and can be downloaded from Settings > Backup (`Backups.tsx`).
+- *Second place*: `BACKUP_DIR_2` (off by default; a mounted folder on another drive) gets a copy of each snapshot, 7 kept.
+  A failure there never affects the main backup, and if the main one fails the second still gets its own. The folder is
+  never created by the app (missing = drive not there). `backup-status.json` in the data folder holds the last success
+  and the latest error per place, shown in Settings, with a warning when both places are on the same drive.
+- *Restore*: from the list (either place) or an uploaded file (streamed, 1 GB limit). `POST /api/backups/check` or
+  `/upload` first shows series, chapters read and last reading for the backup next to now; the sheet says what is lost.
+  A file must be an undamaged Sapphire database (integrity check, expected tables, no triggers or views) and not
+  from a newer version (`SCHEMA_VERSION` in `store.ts`, saved as `user_version`: raise it when an older version would
+  misread a change). Only names matching the backup pattern are ever opened.
+- *Swap* (`restore.ts`): a copy is migrated by opening it with `Store`, everything as it is now is saved as
+  `before-restore-*.db` (3 kept, listed too, so a restore can be undone), and the copy waits as `restore/pending.db`. The
+  app then exits with code 0, which `launch.mjs` passes on, so Docker's restart policy starts the container again
+  (not a failed start). `applyPendingRestore` runs before the database is opened: it moves the current files (with
+  `-wal`/`-shm`) to `restore/old/` and the copy into place. `old/` is deleted once the app is listening. If it can't start,
+  the same start puts the old database back; if it was cut off, the next one does. `restore/last.json` says how it went.
+- *What a restore keeps from today*: the list of downloaded chapters (it has to match the files on disk) and, when a PIN is
+  set, the PIN and passkeys. 18+ mode is locked afterwards.
+- *Lock*: download, check, upload and restore need 18+ mode unlocked once a PIN is set (backups hold the 18+ library and
+  the PIN's hash); dates and sizes are listed either way.
+- Limits: needs a restart policy (the compose file has one). Saved series point at the engine's own ids, so a backup
+  fits the engine data it was made with (`data/engine` isn't in it).
 
 **Failed-update fallback (Dan, Dec 6, after a build crashed on start and needed UGOS to recover):** each image carries
 the image it replaced in `/app/previous` (Dockerfile `previous` stage from `PREVIOUS_IMAGE`, default
@@ -804,11 +829,8 @@ Keep this list current: add items when they come up, remove them when done or dr
 - GHCR package visibility: if private, Watchtower needs `/root/.docker/config.json` mounted.
 
 **Approved Dec 25, being built** (numbers from the [improvement list](https://claude.ai/artifact/Y3GryaouDE79LzvLoLxEUU))
-- Speed: small covers (3), faster check with progress (4), repeat Discover/Search (10), long chapter lists (11), database
-  (12), empty For you (13), saving to the phone (14), Home and Updates rows (15).
-- Reading and library: continuous reading (16), reader settings (19).
 - Polish: Updates count (20), shelf delete (21), phone storage (22), Updates rows (23), icons (24), pop-up keyboard use (25).
-- Upkeep: restore and second backup place (6), checks without alerts (27), logs and old cached data (29), splitting `app.ts` and `SeriesPage.tsx` (31, last).
+- Upkeep: checks without alerts (27), logs and old cached data (29), splitting `app.ts` and `SeriesPage.tsx` (31, last).
 
 **Deferred by Dan (revisit later)**
 - MangaFire refusing requests (§5.3): Dan won't solve puzzles by hand, and is fine waiting for the next stable engine

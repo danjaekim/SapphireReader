@@ -20,7 +20,7 @@ What it does:
 - A separate, PIN-protected 18+ mode (shown in the menu as "Debug mode") with its own library, Discover and recommendations, unlocked with the PIN or Face ID (a passkey, on the https address).
 - Downloads to the NAS (auto-download next chapters, auto-delete after reading), and an offline mode on phones:
   save chapters to the phone, read them with no connection, and your place syncs when you're back.
-- Sources and Settings pages: extensions, source health, hidden and favorite tags, light theme, updates, backups.
+- Sources and Settings pages: extensions, source health, hidden and favorite tags, light theme, updates, backups and restore.
 
 **The full, current description of features, architecture, logic, decisions and open tasks lives in
 [`docs/PROJECT.md`](docs/PROJECT.md).** Start there.
@@ -117,6 +117,24 @@ restarts for about half a minute. That button needs the second Watchtower in the
 (`watchtower-engine`): copy it, the `scope` labels, `WATCHTOWER_SCOPE=sapphire` on the first Watchtower, and the
 `ENGINE_UPDATE_URL` / `ENGINE_UPDATE_TOKEN` lines, set both tokens to the same random string, and redeploy
 once from the Docker app. Without them the card still shows versions; update the engine from the Docker app.
+
+## Backups
+
+Sapphire saves a copy of your library, progress and settings every day and keeps the last seven, in
+`data/app/backups`. Settings > **Backup** lists them, downloads one, and puts one back: **Restore** shows what's in
+the backup next to what you have now, asks you to confirm, saves a copy of the current state first, and restarts
+Sapphire (about half a minute). If the backup doesn't work out, your library stays as it was. You can also restore a
+file you downloaded earlier. Downloaded chapters aren't part of a backup.
+
+**A second copy on another drive.** The daily backups sit on the same drive as the library, so they don't help if that
+drive fails. To also keep them elsewhere, for example on the NAS's hard disks when Sapphire runs from the M.2 drive:
+
+1. In the UGOS Files app, create a folder just for this on the other drive, for example `sapphire-backups` on volume 1.
+2. In the compose file (see "Changing the compose file on the NAS"), uncomment `BACKUP_DIR_2=/backup2` and the
+   `/volume1/sapphire-backups:/backup2` line on the `sapphire` service, with the real path of your folder on the left.
+3. Save and redeploy. The first copy is made within a minute, and Settings > Backup says whether it worked.
+
+Backups hold your whole library, including 18+ series, and the hash of your PIN, so put them somewhere only you can open.
 
 ## HTTPS (for offline reading on your phone)
 
