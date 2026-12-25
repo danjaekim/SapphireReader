@@ -26,6 +26,7 @@ import { backupName, snapshot } from "./backup.js";
 import { anilistSearch, anilistSetProgress, anilistViewer } from "./tracker.js";
 import { checkLibrary, SourceTurns } from "./checker.js";
 import { RecentMap } from "./recent.js";
+import { AnswerCache } from "./answers.js";
 import { MangaBaka, bakaUrl, findOnBaka, type BakaSeries, type BakaTag, type TagWeight, type UpdatesRec } from "./mangabaka.js";
 import { bakaVector, boostFrom, cosine, tasteVector, type TagVector } from "./bakatags.js";
 import { findOnSources } from "./alsoliked.js";
@@ -129,6 +130,12 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
   const scopeFor = (req: { headers: { cookie?: string } }): Scope => (gate.unlocked(req.headers.cookie) ? "all" : "safe");
   const report: SourceReport = (source, r) => store.recordSource(source.id, source.name, r);
   // `at` is when it came from the site: 0 for the engine's saved copy, which only answers what needs no site call.
+  const answers = new AnswerCache();
+  // Which series are 18+, how titles are merged and which sources there are all shape the lists; a change to any
+  // of them starts afresh, before the page that made it asks again. (18+ marks are also applied on every read.)
+  app.addHook("onSend", async (req) => {
+    if (req.method !== "GET" && /^\/api\/(adult-marks|sources|extensions|manga\/\d+\/(adult|merge|version|preferred-version|mangabaka))\b/.test(req.url)) answers.clear();
+  });
   const chapterCache = new RecentMap<number, { at: number; value: ChapterInfo[] }>(400);
   // The chapter list comes from the source site, so it is slow; keep it for a few minutes.
   // A search card and the series page opened from it ask for the same list; share one request.
@@ -575,24 +582,25 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     const scope = scopeFor(req);
     const page = pageOf(req.query.page);
     try {
-      if (sort !== "relevance") {
-        return withoutMarked(await ranked(await browseByGenres(config, [], { query: q, sort, fetchImpl, onResult: report, scope, page, only }), sort), scope !== "safe");
-      }
-      // With 18+ mode locked, titles you marked not 18+ on 18+ sources still turn up.
-      const safe = scope === "safe" ? store.safeMarkedKeys() : new Set<string>();
-      const [res, extra] = await Promise.all([
-        searchAll(config, q, { fetchImpl, onResult: report, scope, page, only }),
-        safe.size > 0 ? searchAll(config, q, { fetchImpl, scope: "adult", page, only }).catch(() => null) : Promise.resolve(null),
-      ]);
+      const res = await answers.get(["search", scope, q, sort, page, [...picked].sort()], async () => {
+        if (sort !== "relevance") return ranked(await browseByGenres(config, [], { query: q, sort, fetchImpl, onResult: report, scope, page, only }), sort);
+        // With 18+ mode locked, titles you marked not 18+ on 18+ sources still turn up.
+        const safe = scope === "safe" ? store.safeMarkedKeys() : new Set<string>();
+        const [found, extra] = await Promise.all([
+          searchAll(config, q, { fetchImpl, onResult: report, scope, page, only }),
+          safe.size > 0 ? searchAll(config, q, { fetchImpl, scope: "adult", page, only }).catch(() => null) : Promise.resolve(null),
+        ]);
+        if (!extra) return found;
+        const groups = [...found.groups];
+        for (const g of extra.groups.filter((x) => safe.has(x.key))) {
+          const have = groups.find((x) => x.key === g.key);
+          if (have) have.hits.push(...g.hits);
+          else groups.push(g);
+        }
+        return { ...found, groups: rankByQuery(groups, q) };
+      });
       // Titles you marked 18+ on an ordinary source stay out of results while locked, like everywhere else.
-      if (!extra) return withoutMarked(res, scope !== "safe");
-      const groups = [...res.groups];
-      for (const g of extra.groups.filter((x) => safe.has(x.key))) {
-        const have = groups.find((x) => x.key === g.key);
-        if (have) have.hits.push(...g.hits);
-        else groups.push(g);
-      }
-      return withoutMarked({ ...res, groups: rankByQuery(groups, q) }, scope !== "safe");
+      return withoutMarked(res, scope !== "safe");
     } catch (err) {
       req.log.error(err);
       return reply.code(502).send({ error: "The source engine isn't answering." });
@@ -856,7 +864,12 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     try {
       const sort = sortOf(req.query.sort);
       const scope = requestedScope(req);
-      return withoutMarked(await ranked(await browseByGenres(config, genres, { query: q, fetchImpl, onResult: report, scope, sort, page: pageOf(req.query.page), only, seed: /^\d+$/.test(req.query.seed ?? "") ? Number(req.query.seed) : undefined }), sort), scope === "adult");
+      const page = pageOf(req.query.page);
+      const seed = /^\d+$/.test(req.query.seed ?? "") ? Number(req.query.seed) : undefined;
+      const res = await answers.get(["browse", scope, genres, q, sort, page, seed ?? null, [...picked].sort()], async () =>
+        ranked(await browseByGenres(config, genres, { query: q, fetchImpl, onResult: report, scope, sort, page, only, seed }), sort),
+      );
+      return withoutMarked(res, scope === "adult");
     } catch (err) {
       req.log.error(err);
       return reply.code(502).send({ error: "The source engine isn't answering." });
@@ -1030,12 +1043,15 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     try {
       // Popular and Latest use each site's own lists; other orders go through each site's sort filter.
       const page = pageOf(req.query.page);
-      if (other === "rating" || other === "newest" || other === "az") {
-        const run = (scope: Scope, only?: (s: EngineSource) => boolean) => browseByGenres(config, [], { sort: other, fetchImpl, onResult: report, scope, page, only: within(only) });
-        return withoutMarked(await ranked(adult ? await adultWithMixed(run) : await run("safe"), other), adult);
-      }
-      const run = (scope: Scope, only?: (s: EngineSource) => boolean) => discover(config, sort, { fetchImpl, onResult: report, scope, page, only: within(only) });
-      return withoutMarked(await ranked(adult ? await adultWithMixed(run) : await run("safe"), sort), adult);
+      const own = other === "rating" || other === "newest" || other === "az" ? other : null;
+      const res = await answers.get(["discover", adult, own ?? sort, page, [...picked].sort()], async () => {
+        const run = (scope: Scope, only?: (s: EngineSource) => boolean) =>
+          own
+            ? browseByGenres(config, [], { sort: own, fetchImpl, onResult: report, scope, page, only: within(only) })
+            : discover(config, sort, { fetchImpl, onResult: report, scope, page, only: within(only) });
+        return ranked(adult ? await adultWithMixed(run) : await run("safe"), own ?? sort);
+      });
+      return withoutMarked(res, adult);
     } catch (err) {
       req.log.error(err);
       return reply.code(502).send({ error: "The source engine isn't answering." });

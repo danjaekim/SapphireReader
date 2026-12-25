@@ -97,6 +97,7 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | `bakatags.ts` | MangaBaka tag vectors, cosine, taste vector, `boostFrom`. |
 | `mergehints.ts` | Suggested merges: `splitVersion` ("X (Uncensored)" → base + label), `suggestMerges` (pairs by same MangaBaka entry, same base name, or same tidied doujin name via `shownKey`), `pairKey`. |
 | `mangabaka.ts` | MangaBaka client on the **v1** API (`search`, `series`, `similar`, `byTag`) (v2 records have no tags and no plain title; verified live Nov 23) (spaced calls: search 2.5s apart, others 0.5s), tolerant parsing of `tags_v2` (name, path, weight, genre, spoiler), content rating, provider ids; `findOnBaka` matching. |
+| `answers.ts` | `AnswerCache`: keeps Search, genre and Discover lists for a few minutes. |
 | `recent.ts` | `RecentMap`: a Map that keeps only the entries used last (chapter lists: 400 series). |
 | `updater.ts`, `engineupdate.ts` | "Is a newer version out?" for the app (GHCR digests + commits) and the engine (GitHub releases); asking Watchtower to update. |
 | `extensions.ts` | Install/update/remove extensions through the engine. |
@@ -272,6 +273,11 @@ by rank, then `rankByQuery` orders by title match: exact (100) > starts with que
 (60) > all words (40) > some words (<30); ties go to more sources, then site order. Sorting other
 than best match goes through each source's own sort filter (`browse.ts`); sources without that
 sort are listed as unsorted. Ratings sorts use AniList (`rankByAnilist`).
+
+**Repeated lists** (Dec 25, `answers.ts`): the server keeps what the sites answered to a search, genre or Discover list
+(per 18+ side, sort, page and picked sources) for 5 minutes, 1 minute when a site didn't answer, and not at all when
+nothing was found; at most 60 lists. 18+ marks are applied each time a list is served, and hidden tags after that by the
+page (`/api/classify`). Changing marks, merges, versions, sources or extensions forgets them all. For you has its own (§5.5).
 
 Loading more (Search and Discover grids; Dan, Nov 24: "load more is slow", both the next page and its
 covers). A page waits on every source it asks (10 s cap each), then AniList ranking, so `usePaged` asks for
