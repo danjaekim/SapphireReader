@@ -474,6 +474,9 @@ a.tag:hover { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 .offerRow { border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 12px; padding: 10px; background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
 .offers { margin-bottom: 16px; }
 .offerActions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+/* Phones: an update row is itself the link to the chapter. Offers' buttons stay finger-sized. */
+.feedRow.updateRow { grid-template-columns: 44px 1fr; color: inherit; text-decoration: none; }
+@media (max-width: 720px) { .offerActions .button { min-height: 40px; } .updatesHead .linkish { min-height: 40px; padding: 4px 10px; } }
 
 /* Phones: the main pages in a bar along the bottom (the ☰ menu has the rest). */
 .tabbar { display: none; }

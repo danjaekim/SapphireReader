@@ -54,3 +54,18 @@ test("Downloads says how much room this device has, and warns when it's short", 
   await expect(page.getByText("Sapphire is using about 850 MB on this device, with about 150 MB still available.")).toBeVisible();
   await expect(page.getByText("Space is running low.")).toBeVisible();
 });
+
+test("an Updates row opens the next chapter: the whole row on phones, the button on desktop", async ({ page }, info) => {
+  await page.goto("/#/updates");
+  const row = page.locator("ul.feed:not(.offers) > li").first();
+  await expect(row).toBeVisible();
+  if (info.project.name === "phone") {
+    await expect(row.getByRole("link")).toHaveCount(1);
+    await expect(row.getByText("Open", { exact: true })).toHaveCount(0);
+    expect((await row.boundingBox()).height).toBeLessThan(100);
+    await row.locator("img").click();
+  } else {
+    await row.getByRole("link", { name: "Open" }).click();
+  }
+  await expect(page).toHaveURL(/#\/read\/\d+\/\d+/);
+});

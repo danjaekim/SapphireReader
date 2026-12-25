@@ -22,6 +22,7 @@ export function Updates() {
       },
       (e: unknown) => setError(e instanceof Error ? e.message : "Couldn't load updates."),
     );
+  const phone = usePhone();
   const [offers, setOffers] = useState<SwitchOffer[]>([]);
   const [busy, setBusy] = useState<number | null>(null);
   const loadOffers = () => switchOffers().then(setOffers, () => {});
@@ -54,7 +55,7 @@ export function Updates() {
 
   return (
     <section>
-      <p className="muted">
+      <p className="muted updatesHead">
         New chapters for series in your library. Last checked {ago(checked)}.{" "}
         <button type="button" className="linkish" onClick={check.start} disabled={check.pressed}>
           {check.label ?? "Check now"}
@@ -104,29 +105,59 @@ export function Updates() {
       {items && items.length === 0 && <p className="muted">Nothing new yet. Sapphire checks your library every few hours.</p>}
       <ul className="feed">
         {(items ?? []).map((u, i) => (
-          <li key={`${u.mangaId}-${i}`} className="feedRow">
-            <img src={thumbnailUrl(u.mangaId, "small")} alt="" width={44} height={60} loading="lazy" />
-            <div className="info">
-              <a href={seriesHref(u.mangaId)} className="libTitle">{tidyTitle(u.title)}</a>
-              <span> · {chapterText(u.latestNumber)}</span>
-              {(u.unread ?? 1) > 1 && <span className="tag caughtTag">{u.unread} unread</span>}
-              <div className="muted small">
-                {u.sourceName ?? "source"} · {ago(u.detectedAt)}
-                {u.elsewhere && !u.onYourSource ? (
-                  <span className="tag caughtTag">not on your source yet</span>
-                ) : u.elsewhere ? (
-                  <span className="tag caughtTag">now on your source</span>
-                ) : (
-                  u.caughtUp && <span className="tag caughtTag">you were caught up</span>
-                )}
-              </div>
-            </div>
-            <a className="button small" href={u.openChapterId ? readHref(u.mangaId, u.openChapterId) : seriesHref(u.mangaId)} title={u.openChapterId ? "Opens the next chapter you haven't read" : undefined}>
-              Open
-            </a>
-          </li>
+          <Row key={`${u.mangaId}-${i}`} u={u} phone={phone} />
         ))}
       </ul>
     </section>
+  );
+}
+
+const PHONE = "(max-width: 720px)";
+function usePhone(): boolean {
+  const [phone, setPhone] = useState(() => window.matchMedia(PHONE).matches);
+  useEffect(() => {
+    const query = window.matchMedia(PHONE);
+    const change = () => setPhone(query.matches);
+    query.addEventListener("change", change);
+    change();
+    return () => query.removeEventListener("change", change);
+  }, []);
+  return phone;
+}
+
+/** One series with new chapters. On a phone the whole row opens it, so twice as many fit; desktop has an Open button. */
+function Row({ u, phone }: { u: UpdateRow; phone: boolean }) {
+  const open = u.openChapterId ? readHref(u.mangaId, u.openChapterId) : seriesHref(u.mangaId);
+  const hint = u.openChapterId ? "Opens the next chapter you haven't read" : undefined;
+  const title = tidyTitle(u.title);
+  const body = (
+    <>
+      <img src={thumbnailUrl(u.mangaId, "small")} alt="" width={44} height={60} loading="lazy" />
+      <div className="info">
+        {phone ? <span className="libTitle">{title}</span> : <a href={seriesHref(u.mangaId)} className="libTitle">{title}</a>}
+        <span> · {chapterText(u.latestNumber)}</span>
+        {(u.unread ?? 1) > 1 && <span className="tag caughtTag">{u.unread} unread</span>}
+        <div className="muted small">
+          {u.sourceName ?? "source"} · {ago(u.detectedAt)}
+          {u.elsewhere && !u.onYourSource ? (
+            <span className="tag caughtTag">not on your source yet</span>
+          ) : u.elsewhere ? (
+            <span className="tag caughtTag">now on your source</span>
+          ) : (
+            u.caughtUp && <span className="tag caughtTag">you were caught up</span>
+          )}
+        </div>
+      </div>
+    </>
+  );
+  return phone ? (
+    <li>
+      <a className="feedRow updateRow" href={open} title={hint}>{body}</a>
+    </li>
+  ) : (
+    <li className="feedRow">
+      {body}
+      <a className="button small" href={open} title={hint}>Open</a>
+    </li>
   );
 }

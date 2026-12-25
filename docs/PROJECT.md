@@ -247,7 +247,9 @@ Schema changes are made in the `Store` constructor with `CREATE TABLE IF NOT EXI
   with sort, source filter, Select mode to mark many series 18+ / not 18+ at once.
 - **Updates**: new chapters, "Check now", and move offers (see §5.7). The tab and menu entry show how many rows of new
   chapters it has (`updatesCount.tsx`, `GET /api/updates/count`; 18+ ones only while unlocked; 99+ above 99, nothing at
-  zero or offline), asked again on each page change, on coming back to the app and after a check the page followed.
+  zero or offline), asked again on each page change, on coming back to the app and after a check the page followed. Each
+  new-chapter row has an **Open** button on desktop (the title goes to the series); on phones the whole row is that Open
+  link and there's no button.
 - **History**: everything opened, filterable, removable.
 - **Liked** (nav, route `liked`, Dan Dec 5): every series you ♥'d, in the library or not, newest like first
   (`GET /api/likes`, `store.likes`; 18+ ones only while unlocked). Tabs All / Not 18+ / 18+ appear only while 18+ mode
