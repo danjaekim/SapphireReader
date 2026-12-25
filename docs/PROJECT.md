@@ -76,7 +76,18 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | File | What it does |
 | --- | --- |
 | `index.ts` | Starts the app; schedules the library check every `CHECK_INTERVAL_HOURS` and daily backups. |
-| `app.ts` | `buildApp`: every API route, caching, 18+ gating, merges and versions, For you caching, auto-switch, auto-download/delete. The big one. |
+| `app.ts` | `buildApp`: makes the shared pieces (database, locks, downloader), the 18+ hook and list-cache hook, then adds each `routes/` file and the web app. Exports `buildApp`, `AppOptions` and `VERSION`. |
+| `routes/context.ts` | `AppContext`: what the routes files share. Each `xRoutes(ctx)` adds its routes and returns what others call as `ctx.x.name(...)`; use those inside handlers, not while a file is being set up. Also `pageOf`, `shown`, `LockedError`, `VERSION`. |
+| `routes/series.ts` | Chapter list and detail caches, `syncReading`, the series page (`/api/manga/:id`, `/saved`), Also on, latest, chapter copies, marking chapters read. |
+| `routes/library.ts` | Library, Home, Updates, history, likes, shelves, progress, reader settings. |
+| `routes/checks.ts` | Checking for new chapters (`runCheck`), auto-download, auto-delete, auto-switch and move offers. |
+| `routes/browse.ts`, `routes/sources.ts` | Search, genres, Discover, ratings; sources, extensions and their icons. |
+| `routes/taste.ts`, `routes/recs.ts` | Hidden, favorite and primary tags and taste signals; For you and its caching, like, not interested. |
+| `routes/similar.ts`, `routes/mangabaka.ts` | Similar; MangaBaka matching, tag browsing, taste vectors and Similar picks. |
+| `routes/merges.ts` | Merges, versions, suggested merges, `refreshAliases`. |
+| `routes/adult.ts` | 18+ lock, PIN and passkeys, 18+ marks. |
+| `routes/downloads.ts`, `routes/covers.ts` | NAS downloads and chapter pages; covers. |
+| `routes/system.ts` | Health, status, app and engine updates, changelog, backups, trackers, test alert. |
 | `store.ts` | `Store`: the SQLite schema (created and migrated in the constructor) and every query. |
 | `config.ts` | Environment → `Config`. |
 | `engine.ts` | GraphQL client for the engine; file downloads; engine version. |
@@ -353,7 +364,7 @@ dropped the save, so chapters read straight through were often left unread and t
 
 Chapter ids don't last (Dan, Dec 25: a series he was one chapter behind on showed "154 unread of 154"). The engine
 gives chapters new ids when a site changes their addresses, and read marks and the saved place are kept by id. So
-`syncReading` (`app.ts`) lines reading up with every chapter list Sapphire gets, by number: chapters whose number is in
+`syncReading` (`routes/series.ts`) lines reading up with every chapter list Sapphire gets, by number: chapters whose number is in
 `read_numbers` count as read, and the place moves to its chapter's current id (`moveProgressTo`). It runs on the saved
 copy of the series too, not just the live answer, so a source that's down doesn't hide what you've read. That the ids
 changed on Dan's MangaFire listing is inferred from his screenshots, not seen in the data. Marking read/unread falls
@@ -570,7 +581,7 @@ source's current latest. Separate from move offers (§5.7), which still search a
 - Each listing can carry a version label (Uncensored, Censored, Colored, Raw, Official or custom).
   A series can prefer one; with no choice, a listing labeled "Uncensored" is preferred.
   Result cards (Search, Discover, Home, series page rows) open a listing in the preferred version when the
-  results include one (`SeriesGroup.prefer`, set from `refreshAliases` in app.ts), the furthest ahead among
+  results include one (`SeriesGroup.prefer`, set from `refreshAliases` in `routes/merges.ts`), the furthest ahead among
   them; ties and the pre-load link go to the main listing (`groupOpenId`). Before Dec 6 a card opened the
   listing with the most chapters, so a one-chapter series opened whichever site answered first.
 - **Auto-switch** (only for caught-up library series, at most every 20 h each) searches every
@@ -830,7 +841,7 @@ Keep this list current: add items when they come up, remove them when done or dr
 
 **Approved Dec 25, being built** (numbers from the [improvement list](https://claude.ai/artifact/Y3GryaouDE79LzvLoLxEUU))
 - Polish: Updates count (20), shelf delete (21), phone storage (22), Updates rows (23), icons (24), pop-up keyboard use (25).
-- Upkeep: checks without alerts (27), logs and old cached data (29), splitting `app.ts` and `SeriesPage.tsx` (31, last).
+- Upkeep: checks without alerts (27), logs and old cached data (29), splitting `SeriesPage.tsx` (31, last).
 
 **Deferred by Dan (revisit later)**
 - MangaFire refusing requests (§5.3): Dan won't solve puzzles by hand, and is fine waiting for the next stable engine
