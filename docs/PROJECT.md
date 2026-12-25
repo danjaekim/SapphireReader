@@ -97,6 +97,7 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | `bakatags.ts` | MangaBaka tag vectors, cosine, taste vector, `boostFrom`. |
 | `mergehints.ts` | Suggested merges: `splitVersion` ("X (Uncensored)" → base + label), `suggestMerges` (pairs by same MangaBaka entry, same base name, or same tidied doujin name via `shownKey`), `pairKey`. |
 | `mangabaka.ts` | MangaBaka client on the **v1** API (`search`, `series`, `similar`, `byTag`) (v2 records have no tags and no plain title; verified live Nov 23) (spaced calls: search 2.5s apart, others 0.5s), tolerant parsing of `tags_v2` (name, path, weight, genre, spoiler), content rating, provider ids; `findOnBaka` matching. |
+| `recent.ts` | `RecentMap`: a Map that keeps only the entries used last (chapter lists: 400 series). |
 | `updater.ts`, `engineupdate.ts` | "Is a newer version out?" for the app (GHCR digests + commits) and the engine (GitHub releases); asking Watchtower to update. |
 | `extensions.ts` | Install/update/remove extensions through the engine. |
 | `backup.ts` | Daily database snapshot. |
@@ -383,7 +384,7 @@ looked up elsewhere. The Updates page and the home page's new chapters come from
 series (grouped by title key), at its newest chapter, with `unread` = how many you're behind. Your library's own
 source is shown when it has that chapter; another source only when yours is behind and no move offer covers it.
 A series drops off once you've read up to its newest chapter (`read_numbers`, any source). Open goes to the
-next chapter you haven't read (`openChapterId`, from the engine's saved chapter list, no site call), else the series.
+next chapter you haven't read (`openChapterId`, from the newest chapter list Sapphire has, else the engine's saved one (`knownChapters`); no site call), else the series.
 Move offers ("ahead"/"other-version") are dropped when read once your own source has caught up, and show your
 source's current latest. Separate from move offers (§5.7), which still search and ask before moving.
 

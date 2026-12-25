@@ -25,6 +25,7 @@ import { Downloader, mimeForFile } from "./downloader.js";
 import { backupName, snapshot } from "./backup.js";
 import { anilistSearch, anilistSetProgress, anilistViewer } from "./tracker.js";
 import { checkLibrary } from "./checker.js";
+import { RecentMap } from "./recent.js";
 import { MangaBaka, bakaUrl, findOnBaka, type BakaSeries, type BakaTag, type TagWeight, type UpdatesRec } from "./mangabaka.js";
 import { bakaVector, boostFrom, cosine, tasteVector, type TagVector } from "./bakatags.js";
 import { findOnSources } from "./alsoliked.js";
@@ -127,7 +128,8 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
   // 18+ sources are only used while this browser has unlocked 18+ mode.
   const scopeFor = (req: { headers: { cookie?: string } }): Scope => (gate.unlocked(req.headers.cookie) ? "all" : "safe");
   const report: SourceReport = (source, r) => store.recordSource(source.id, source.name, r);
-  const chapterCache = new Map<number, { at: number; value: ChapterInfo[] }>();
+  // `at` is when it came from the site: 0 for the engine's saved copy, which only answers what needs no site call.
+  const chapterCache = new RecentMap<number, { at: number; value: ChapterInfo[] }>(400);
   // The chapter list comes from the source site, so it is slow; keep it for a few minutes.
   // A search card and the series page opened from it ask for the same list; share one request.
   const chaptersInFlight = new Map<number, Promise<ChapterInfo[]>>();
@@ -156,6 +158,18 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
       if (saved.length === 0) throw err;
       return saved;
     }
+  }
+
+  /**
+   * The newest chapter list Sapphire already has, however old, else the engine's saved copy; never a site call.
+   * The engine's copy only changes when Sapphire asks a site for the list, which replaces what's kept here too.
+   */
+  async function knownChapters(mangaId: number): Promise<ChapterInfo[]> {
+    const have = chapterCache.get(mangaId);
+    if (have) return have.value;
+    const saved = await fetchStoredChapters(config, mangaId, fetchImpl).catch(() => [] as ChapterInfo[]);
+    if (saved.length > 0 && !chapterCache.has(mangaId)) chapterCache.set(mangaId, { at: 0, value: saved });
+    return chapterCache.get(mangaId)?.value ?? saved;
   }
 
   /**
@@ -774,7 +788,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
    * chapter list (no site call). Null when that list isn't saved yet; the page then opens the series.
    */
   async function nextUnreadId(mangaId: number, title: string): Promise<number | null> {
-    const chapters = oneCopyEach(await fetchStoredChapters(config, mangaId, fetchImpl).catch(() => [] as ChapterInfo[]), store.getSetting(`chapter_copies.${mangaId}`));
+    const chapters = oneCopyEach(await knownChapters(mangaId), store.getSetting(`chapter_copies.${mangaId}`));
     const read = new Set(store.readChapterIds(mangaId));
     const done = store.furthestRead(normalizeTitle(title)) ?? -Infinity;
     const next = chapters
