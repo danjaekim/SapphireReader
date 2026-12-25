@@ -3100,9 +3100,8 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
       cacheControl: false,
       // Built files have content hashes in their names, so they can be cached for good;
       // the page itself and the service worker must always be checked for a new version.
-      setHeaders: (res, path) => {
-        if (/[\\/]assets[\\/]/.test(path)) res.setHeader("cache-control", "public, max-age=31536000, immutable");
-        else res.setHeader("cache-control", "no-cache");
+      setHeaders: (reply, path) => {
+        reply.header("cache-control", /[\\/]assets[\\/]/.test(path) ? "public, max-age=31536000, immutable" : "no-cache");
       },
     });
     // Single-page app: any non-API path serves index.html.

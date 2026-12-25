@@ -61,7 +61,8 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
   update checks (`UPDATE_INTERVAL=0`). Covers and pages are proxied through Sapphire so devices
   never talk to the engine. The engine has no port on the NAS: only Sapphire reaches it, inside the stack (Dan, Dec 25).
 - **One process serves everything.** The server serves the built web app from `WEB_DIR` and the
-  API under `/api`. A service worker (web) caches the app shell and offline chapters.
+  API under `/api`. Hashed files under `assets/` are cached for good, everything else is re-checked, and
+  `webfiles.test.ts` guards that and that nothing outside the folder is served. A service worker (web) caches the app shell and offline chapters.
 - **Series identity.** A *listing* is one series on one source, identified by the engine's manga id
   (`mangaId`, the number in `#/series/1234`). Listings are grouped into one *series* by a normalized
   title key (`normalizeTitle`: lowercase, accents and punctuation stripped, `&` → `and`), with
@@ -799,8 +800,7 @@ Keep this list current: add items when they come up, remove them when done or dr
   (12), empty For you (13), saving to the phone (14), Home and Updates rows (15).
 - Reading and library: continuous reading (16), reader settings (19).
 - Polish: Updates count (20), shelf delete (21), phone storage (22), Updates rows (23), icons (24), pop-up keyboard use (25).
-- Upkeep: restore and second backup place (6), download retries (26), checks without alerts (27), file-serving library
-  (28), logs and old cached data (29), splitting `app.ts` and `SeriesPage.tsx` (31, last).
+- Upkeep: restore and second backup place (6), download retries (26), checks without alerts (27), logs and old cached data (29), splitting `app.ts` and `SeriesPage.tsx` (31, last).
 
 **Deferred by Dan (revisit later)**
 - MangaFire refusing requests (§5.3): Dan won't solve puzzles by hand, and is fine waiting for the next stable engine
