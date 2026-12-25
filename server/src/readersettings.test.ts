@@ -9,6 +9,12 @@ describe("reader settings on this device", () => {
     expect(parseSettings('{"dim":30,"width":"wide"}')).toEqual({ ...DEFAULTS, dim: 30 });
   });
 
+  it("scrolls on into the next chapter only when switched on", () => {
+    expect(DEFAULTS.continuous).toBe(false);
+    expect(parseSettings('{"continuous":"yes"}').continuous).toBe(false);
+    expect(parseSettings('{"continuous":true}').continuous).toBe(true);
+  });
+
   it("keeps values in range, so the page can't go black or vanish", () => {
     expect(parseSettings('{"dim":100,"width":5,"speed":99}')).toMatchObject({ dim: 80, width: 400, speed: 10 });
   });

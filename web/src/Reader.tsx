@@ -17,6 +17,17 @@ import { useAutoScroll } from "./autoScroll";
 const chapterText = (c: { chapterNumber: number; name: string }) =>
   c.chapterNumber >= 0 ? `Chapter ${Number.isInteger(c.chapterNumber) ? c.chapterNumber : c.chapterNumber.toFixed(1)}` : c.name;
 
+/** A chapter on the page. Usually one; with continuous reading, the ones you scrolled through and the next. */
+interface OpenChapter {
+  id: number;
+  pages: string[];
+}
+interface PageSize {
+  width: number;
+  height: number;
+}
+const NONE = {};
+
 /**
  * The reader. Webtoons scroll; manga can be read a page at a time (left-to-right or right-to-left),
  * chosen per series. The bars stay hidden while reading; tap the middle of the page to show them.
@@ -32,15 +43,23 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
     const one = applyCopies(rawData);
     return one.chapters.some((c) => c.id === chapterId) ? one : rawData;
   }, [rawData, chapterId]);
-  const [pages, setPages] = useState<string[] | null>(null);
+  const [open, setOpen] = useState<OpenChapter[]>([]);
+  const pages = open.find((c) => c.id === chapterId)?.pages ?? null;
+  // The chapter scrolled into, rather than opened: it's already on the page, so nothing is reset for it.
+  const flowedTo = useRef<number | null>(null);
+  // The chapter the page has been set up for: just after a move, the old scroll position still applies to the old one.
+  const settled = useRef<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   // "Try again" on a chapter that didn't open asks for its pages again.
   const [attempt, setAttempt] = useState(0);
   const [current, setCurrent] = useState(0);
   // Pages that failed to load: negative = showing "Try again"; positive = retry attempt number (the server gets
   // fresh image links for a retry). The first retry happens by itself.
-  const [failed, setFailed] = useState<Record<number, number>>({});
-  const [loadedPages, setLoadedPages] = useState<Record<number, boolean>>({});
+  const [failedIn, setFailedIn] = useState<Record<number, Record<number, number>>>({});
+  const failed = failedIn[chapterId] ?? (NONE as Record<number, number>);
+  // Loaded pages with their sizes, so a page drawn again takes up its room before it arrives.
+  const [loadedIn, setLoadedIn] = useState<Record<number, Record<number, PageSize>>>({});
+  const loadedPages = loadedIn[chapterId] ?? (NONE as Record<number, PageSize>);
   const [prefs, setPrefs] = useState<ReaderPrefs>({ mode: "scroll", direction: "ltr" });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [look, setLook] = useState<ReaderSettings>(loadSettings);
@@ -73,10 +92,13 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
   }, [mangaId]);
 
   useEffect(() => {
-    setPages(null);
     setError(null);
-    setFailed({});
-    setLoadedPages({});
+    settled.current = chapterId;
+    if (flowedTo.current === chapterId && pages) return setCurrent(scrollPosition().pageIndex);
+    flowedTo.current = null;
+    setOpen([]);
+    setFailedIn({});
+    setLoadedIn({});
     setCurrent(0);
     setAtEnd(false);
     setChrome(false);
@@ -87,7 +109,7 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
       (r) => {
         if (stale) return;
         if (r.movedTo) replaceHash(readHref(mangaId, r.movedTo, startPage));
-        else setPages(r.pages);
+        else setOpen([{ id: chapterId, pages: r.pages }]);
       },
       (e: unknown) => !stale && setError(e instanceof Error ? e.message : "Couldn't load this chapter."),
     );
@@ -106,8 +128,10 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
   const p = data?.progress;
   const resume = useMemo(
     () =>
+      // Scrolled into: you're already there.
+      flowedTo.current === chapterId ? null
       // A page picked from the series page wins over where you left off.
-      startPage !== undefined
+      : startPage !== undefined
         ? { index: startPage, offset: 0 }
         : p && p.chapterId === chapterId && (p.pageIndex > 0 || p.pageOffset > 0) ? { index: p.pageIndex, offset: p.pageOffset } : null,
     [chapterId, startPage, p?.chapterId, !!data],
@@ -143,11 +167,13 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
   // Before leaving a chapter, save where you are (the 2-second save may not have run yet). Going on to the
   // next chapter from the end screen, or with the end in view, marks this one finished.
   const go = (c: { id: number } | null, finished = false) => {
-    if (!c) return;
+    // Mid-way into the next chapter by scrolling: "next" would still mean that one.
+    if (!c || (flowedTo.current !== null && flowedTo.current !== chapterId)) return;
     const done = save.current(false, finished);
     // A finished chapter saved on this device makes room once you've moved on from it.
     const forward = (data?.chapters.findIndex((x) => x.id === c.id) ?? -1) > index;
     if (done && forward && autoRemoveOn() && savedHere?.some((x) => x.chapterId === chapterId)) void removeOffline(chapterId);
+    flowedTo.current = null;
     replaceHash(readHref(mangaId, c.id));
   };
 
@@ -203,6 +229,11 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
       }
     });
     const last = imgs.at(-1)?.getBoundingClientRect();
+    // The whole chapter is above the screen (its end, or already in the next one).
+    if (last && last.height > 0 && last.bottom <= 1) {
+      pageIndex = imgs.length - 1;
+      pageOffset = 1;
+    }
     return { pageIndex, pageOffset, finished: completeRef.current && !!last && last.height > 0 && last.bottom <= window.innerHeight + 80 };
   }
 
@@ -218,11 +249,36 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
     return pos.finished;
   };
 
+  // Continuous reading: the chapter crossing the middle of the screen is the one you're reading. Moving into
+  // another one saves this one (finished when going forward, unless some of its pages never loaded) and swaps
+  // the address; the pages stay where they are.
+  const flow = useRef(() => {});
+  flow.current = () => {
+    const strip = stripRef.current;
+    const at = open.findIndex((c) => c.id === chapterId);
+    if (paged || !strip || at < 0 || !restored.current || settled.current !== chapterId) return;
+    // The address already points at another chapter: that move finishes first.
+    if (window.location.hash.split("?")[0] !== readHref(mangaId, chapterId)) return;
+    const middle = window.innerHeight / 2;
+    const after = open[at + 1];
+    const forward = !!after && strip.parentElement!.nextElementSibling!.getBoundingClientRect().top <= middle;
+    const to = forward ? after : strip.parentElement!.getBoundingClientRect().top > middle ? open[at - 1] : undefined;
+    if (!to) return;
+    const missing = Object.keys(failed).some((i) => !loadedPages[Number(i)]);
+    const done = save.current(false, forward && !missing);
+    if (done && forward && autoRemoveOn() && savedHere?.some((x) => x.chapterId === chapterId)) void removeOffline(chapterId);
+    flowedTo.current = to.id;
+    replaceHash(readHref(mangaId, to.id));
+  };
+
   // Scroll mode: update the page counter as you go and save a couple of seconds after scrolling stops.
   useEffect(() => {
     if (!pages || paged) return;
     let timer: number | undefined;
     let frame = 0;
+    const saveSoon = () => {
+      if (timer === undefined) timer = window.setTimeout(() => { timer = undefined; save.current(false); }, 2000);
+    };
     const onScroll = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
@@ -230,10 +286,16 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
         setCurrent(pos.pageIndex);
         // Reaching the end saves at once, so moving on quickly can't lose it.
         if (pos.finished && restored.current && !finishedSaved.current.has(chapterId)) save.current(false);
+        flow.current();
       });
-      if (timer === undefined) timer = window.setTimeout(() => { timer = undefined; save.current(false); }, 2000);
+      saveSoon();
     };
     window.addEventListener("scroll", onScroll, { passive: true });
+    if (flowedTo.current === chapterId) {
+      // Scrolled into: your place is now here, even if you stop right away. A long jump can pass more than one chapter.
+      saveSoon();
+      flow.current();
+    }
     return () => {
       window.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(frame);
@@ -348,6 +410,22 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
     warmed.current = next.id;
     chapterPages(mangaId, next.id).then((r) => r.pages.slice(0, 3).forEach((src) => (new Image().src = src)), () => {});
   }, [current, pages, next?.id]);
+  // Continuous reading: near the end, the next chapter goes on the page. If it can't be loaded, the end screen stays.
+  const last = open.at(-1)?.id === chapterId;
+  const asking = useRef<number | null>(null);
+  useEffect(() => {
+    if (!look.continuous || paged || !pages || !next || !last || current < pages.length - 4 || asking.current === next.id) return;
+    asking.current = next.id;
+    chapterPages(mangaId, next.id)
+      .then(
+        (r) => {
+          if (r.movedTo || r.pages.length === 0) return;
+          setOpen((list) => (list.at(-1)?.id === chapterId && !list.some((c) => c.id === next.id) ? [...list, { id: next.id, pages: r.pages }] : list));
+        },
+        () => {},
+      )
+      .finally(() => (asking.current = null));
+  }, [look.continuous, paged, pages, next?.id, last, current]);
   // Paged: keep the next two pages ready.
   useEffect(() => {
     if (paged && pages) pages.slice(current + 1, current + 3).forEach((src) => (new Image().src = src));
@@ -360,6 +438,8 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
     const v = { ...look, ...change };
     setLook(v);
     saveSettings(v);
+    // Switched off: take away the next chapter if it was already added.
+    if (change.continuous === false) setOpen((list) => list.slice(0, list.findIndex((c) => c.id === chapterId) + 1));
   }
   useLayoutEffect(() => {
     const at = spot.current;
@@ -380,34 +460,56 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
     setPrefs(p);
     setAtEnd(false);
     setPlaying(false);
-    if (p.mode === "paged") setCurrent((c) => c);
+    if (p.mode === "paged") setOpen((list) => list.filter((c) => c.id === chapterId));
     await setReaderPrefs(mangaId, p, scope).catch(() => {});
   }
 
-  const pageSrc = (src: string, i: number) => (failed[i] > 0 ? `${src}${src.includes("?") ? "&" : "?"}retry=${failed[i]}&chapter=${chapterId}` : src);
+  const pageSrc = (id: number, src: string, retry: number) => (retry > 0 ? `${src}${src.includes("?") ? "&" : "?"}retry=${retry}&chapter=${id}` : src);
   // Pages tend to fail together (expired links), so one tap retries all of them.
-  const retryFailed = () => setFailed((f) => Object.fromEntries(Object.entries(f).map(([i, n]) => [i, Math.abs(n)])));
-  const pageImage = (src: string, i: number, eager: boolean) =>
-    failed[i] !== undefined && failed[i] < 0 ? (
+  const retryFailed = (id: number) => setFailedIn((all) => ({ ...all, [id]: Object.fromEntries(Object.entries(all[id] ?? {}).map(([i, n]) => [i, Math.abs(n)])) }));
+  const pageImage = (id: number, src: string, i: number, eager: boolean) => {
+    const fails = failedIn[id]?.[i];
+    const size = loadedIn[id]?.[i];
+    return fails !== undefined && fails < 0 ? (
       <div key={src} className="pageError">
         <p>Page {i + 1} didn't load.</p>
-        <button type="button" className="button small" onClick={retryFailed}>Try again</button>
+        <button type="button" className="button small" onClick={() => retryFailed(id)}>Try again</button>
       </div>
     ) : (
       <img
-        key={`${src}#${failed[i] ?? 0}`}
-        src={pageSrc(src, i)}
+        key={`${src}#${fails ?? 0}`}
+        src={pageSrc(id, src, fails ?? 0)}
         alt={`Page ${i + 1}`}
-        className={loadedPages[i] ? undefined : "pending"}
+        className={size ? undefined : "pending"}
+        {...(paged ? {} : size)}
         loading={eager ? "eager" : "lazy"}
         decoding="async"
         onLoad={(e) => {
-          setLoadedPages((l) => ({ ...l, [i]: true }));
-          restoreFor(i, e.currentTarget);
+          const { naturalWidth: width, naturalHeight: height } = e.currentTarget;
+          setLoadedIn((all) => ({ ...all, [id]: { ...all[id], [i]: { width, height } } }));
+          if (id === chapterId) restoreFor(i, e.currentTarget);
         }}
-        onError={() => setFailed((f) => ({ ...f, [i]: f[i] === undefined ? 1 : -(Math.abs(f[i]) + 1) }))}
+        onError={() => setFailedIn((all) => ({ ...all, [id]: { ...all[id], [i]: fails === undefined ? 1 : -(Math.abs(fails) + 1) } }))}
       />
     );
+  };
+  // A chapter further back than the last one gives way to an empty box of the same height, so a long session doesn't
+  // pile up images. Heights go by the page width, so they still hold after turning the phone.
+  const boxFor = (c: OpenChapter) => {
+    let share = 0;
+    let unknown = 0;
+    c.pages.forEach((_, i) => {
+      const size = loadedIn[c.id]?.[i];
+      if (size?.width) share += size.height / size.width;
+      else unknown += failedIn[c.id]?.[i] < 0 ? 40 : 70;
+    });
+    return <div className="strip" key={c.id} style={{ paddingTop: `calc(${share * 100}% + ${unknown}vh)` }} />;
+  };
+  const activeAt = open.findIndex((c) => c.id === chapterId);
+  const nameOf = (id: number) => {
+    const c = data?.chapters.find((x) => x.id === id);
+    return c ? chapterText(c) : "";
+  };
 
   const endScreen = (
     <div className="readerEnd">
@@ -465,7 +567,7 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
         </div>
         <div className="readerActions">
           {data && chapter && <DownloadButton state={states[chapter.id]} onDownload={() => download(data.manga, [chapter])} />}
-          {chapter && pages && <OfflineButton mangaId={mangaId} chapterId={chapter.id} pages={pages} compact />}
+          {chapter && pages && <OfflineButton key={chapter.id} mangaId={mangaId} chapterId={chapter.id} pages={pages} compact />}
           <button type="button" className="iconBtn" aria-label="Reading settings" onClick={() => { setPlaying(false); setSettingsOpen(true); }}>⚙</button>
           <button type="button" className="iconBtn" aria-label="Open menu" onClick={() => { setPlaying(false); onMenu(); }}>
             <span className="burger" aria-hidden="true"><i /><i /><i /></span>
@@ -491,15 +593,28 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
 
       {pages && !paged && (
         <>
-          <div className="strip" ref={stripRef}>
-            {pages.map((src, i) => pageImage(src, i, i < 3 || i <= (target.current?.index ?? 0)))}
-          </div>
-          {endScreen}
+          {open.map((c, n) => (
+            <div key={c.id} className="openChapter">
+              {n > 0 && (
+                <div className="chapterBreak">
+                  <span className="muted small">End of {nameOf(open[n - 1].id)}</span>
+                  <strong>{nameOf(c.id)}</strong>
+                </div>
+              )}
+              {Math.abs(n - activeAt) > 1 ? boxFor(c) : (
+                <div className="strip" ref={c.id === chapterId ? stripRef : undefined}>
+                  {c.pages.map((src, i) => pageImage(c.id, src, i, c.id === chapterId && (i < 3 || i <= (target.current?.index ?? 0))))}
+                </div>
+              )}
+            </div>
+          ))}
+          {/* Room under a short next chapter, so it can still reach the middle of the screen. */}
+          {last ? endScreen : <div className="moreToCome" />}
         </>
       )}
       {pages && paged && (
         <div className={`pageView ${rtl ? "rtl" : ""}`} aria-live="polite">
-          {atEnd ? endScreen : pageImage(pages[current], current, true)}
+          {atEnd ? endScreen : pageImage(chapterId, pages[current], current, true)}
         </div>
       )}
 
@@ -577,6 +692,15 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
             </div>
             <h3>On this device</h3>
             <div className="readerLook">
+              {!paged && (
+                <label className="lookCheck">
+                  <input type="checkbox" checked={look.continuous} onChange={(e) => changeLook({ continuous: e.target.checked })} />
+                  <span>
+                    Continue into the next chapter
+                    <span className="muted small">Keep scrolling at the end instead of tapping Next.</span>
+                  </span>
+                </label>
+              )}
               {!paged && (
                 <LookSlider className="lookWidth" label="Page width" value={look.width} range={WIDTHS} text={`${look.width} px`} onChange={(width) => changeLook({ width })} />
               )}

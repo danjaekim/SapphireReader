@@ -201,6 +201,14 @@ Schema changes are made in the `Store` constructor with `CREATE TABLE IF NOT EXI
   20%) and auto-scroll speed. Auto-scroll (`useAutoScroll` in `autoScroll.ts`; ▶ in the bottom bar or in ⚙, scroll mode
   only) starts only when pressed; a touch, wheel, click, scroll key, menu or leaving the app pauses it. It waits for pages still
   loading, stops at the bottom, and keeps the screen awake where the browser allows (https only).
+  **Continue into the next chapter** (Dec 25; same settings, off by default, scroll mode only) adds the next chapter under a
+  divider once you're within four pages of the end (`open` in `Reader.tsx` lists the chapters on the page). The chapter
+  crossing the middle of the screen is the one being read (`flow`): crossing over saves the one you leave (finished going
+  forward, unless some of its pages never loaded), removes it from the device if auto-remove is on, and swaps the
+  address without touching the scroll, so the header, page slider, buttons and progress all follow. Loading the next chapter
+  marks nothing. Chapters more than one back become empty boxes of the same height; scrolling back brings them back. Previous,
+  Next and the chapter picker still open a chapter fresh. The end screen shows after the last chapter, or when the
+  next one can't be loaded.
 - **Library**: shelves as a tab row, sorts (recently read, recently updated = when a check last found a chapter,
   most unread, A–Z), unread counts, caught-up states. Filters (Dec 25; `libraryFilter.ts`, `LibraryFilters.tsx`) by
   tag (all picked), source (any picked) and reading state (Unread, which includes series not started; Not started;
@@ -803,6 +811,8 @@ Keep this list current: add items when they come up, remove them when done or dr
 - Status filter (needs per-series lookups).
 
 **Not yet verified against live sources**
+- Continuous reading and auto-scroll (Dec 25): checked in Playwright, not on Dan's iPhone (whether swapping the address
+  mid-flick interrupts the scroll, and memory over a long session).
 - Suggested merges and the compare sheet on Dan's real listings (page previews depend on the sources serving pages).
 - MangaBaka: effect of the re-ranking on real For you rows, and the new Similar, not yet judged by Dan.
 - For you deep rows and AniList "also liked" rows on real sources.

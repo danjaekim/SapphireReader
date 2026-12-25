@@ -6,8 +6,10 @@ export interface ReaderSettings {
   dim: number;
   /** Auto-scroll speed, 1 to 10. */
   speed: number;
+  /** Scroll straight on into the next chapter. */
+  continuous: boolean;
 }
-export const DEFAULTS: ReaderSettings = { width: 800, dim: 0, speed: 4 };
+export const DEFAULTS: ReaderSettings = { width: 800, dim: 0, speed: 4, continuous: false };
 export const WIDTHS = { min: 400, max: 1600, step: 50 };
 export const DIMS = { min: 0, max: 80, step: 5 };
 export const SPEEDS = { min: 1, max: 10, step: 1 };
@@ -28,6 +30,7 @@ export function parseSettings(raw: string | null): ReaderSettings {
     width: within(v.width, WIDTHS, DEFAULTS.width),
     dim: within(v.dim, DIMS, DEFAULTS.dim),
     speed: within(v.speed, SPEEDS, DEFAULTS.speed),
+    continuous: v.continuous === true,
   };
 }
 

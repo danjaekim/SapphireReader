@@ -398,6 +398,14 @@ a.tag:hover { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 .reader .sheet h3:not(:first-of-type) { margin-top: 24px; }
 .lookSlider { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 4px 12px; }
 .lookSlider input { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); height: 28px; margin: 0; }
+.lookCheck { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.lookCheck input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--accent); }
+.lookCheck .muted { display: block; }
+/* Between two chapters when reading straight on. */
+.chapterBreak { display: grid; justify-items: center; gap: 6px; padding: 40px 16px; text-align: center; border-block: 1px solid var(--line); }
+.chapterBreak strong { font-size: 1.15rem; }
+.reader .chapterBreak .muted { padding: 0; }
+.moreToCome { min-height: 60vh; }
 .lookPlay { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 /* A phone's screen is narrower than any page width, so the setting would do nothing there. */
 @media (max-width: 720px) { .lookWidth { display: none; } }
