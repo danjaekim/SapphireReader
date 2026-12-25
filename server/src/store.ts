@@ -176,6 +176,14 @@ export interface SourceHealth {
  */
 export const SCHEMA_VERSION = 1;
 
+/** A deleted shelf, kept for Undo. */
+export interface CategorySnapshot {
+  id: number;
+  name: string;
+  position: number;
+  members: number[];
+}
+
 /** Everything Sapphire remembers, in one SQLite file on the NAS volume. */
 export class Store {
   private db: DatabaseSync;
@@ -628,6 +636,26 @@ export class Store {
     this.transaction(() => {
       this.db.prepare("DELETE FROM library_categories WHERE category_id = ?").run(id);
       this.db.prepare("DELETE FROM categories WHERE id = ?").run(id);
+    });
+  }
+
+  /** Deletes a shelf and returns what `restoreCategory` needs to put it back. Null if it's already gone. */
+  takeCategory(id: number): CategorySnapshot | null {
+    return this.transaction(() => {
+      const row = this.db.prepare("SELECT name, position FROM categories WHERE id = ?").get(id) as { name: string; position: number } | undefined;
+      if (!row) return null;
+      const members = (this.db.prepare("SELECT manga_id FROM library_categories WHERE category_id = ?").all(id) as { manga_id: number }[]).map((r) => r.manga_id);
+      this.deleteCategory(id);
+      return { id, name: row.name, position: row.position, members };
+    });
+  }
+
+  /** The shelf as it was: same id, name and place, with the series that are still in the library. */
+  restoreCategory(c: CategorySnapshot): void {
+    this.transaction(() => {
+      this.db.prepare("INSERT OR IGNORE INTO categories (id, name, position) VALUES (?, ?, ?)").run(c.id, c.name, c.position);
+      const add = this.db.prepare("INSERT OR IGNORE INTO library_categories (manga_id, category_id) SELECT manga_id, ? FROM library WHERE manga_id = ?");
+      for (const mangaId of c.members) add.run(c.id, mangaId);
     });
   }
 

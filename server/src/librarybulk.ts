@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { oneCopyEach } from "./copies.js";
 import type { ChapterInfo } from "./search.js";
-import type { LibraryItem, LibrarySnapshot, Store } from "./store.js";
+import type { CategorySnapshot, LibraryItem, LibrarySnapshot, Store } from "./store.js";
 
 /** How long Undo works after removing series (kept in memory only). */
 const UNDO_MS = 10 * 60_000;
@@ -112,6 +112,24 @@ export function registerLibraryBulk(app: FastifyInstance, { store, unlocked, sto
     });
     kick();
     return { done: ready.map((r) => r.item.mangaId), failed, queued };
+  });
+
+  // A deleted shelf is kept the same way, so one tap brings it back with its series (18+ ones too, unseen).
+  const shelvesGone = new Map<string, { at: number; shelf: CategorySnapshot }>();
+  app.delete<{ Params: { id: string } }>("/api/library-bulk/shelf/:id", async (req) => {
+    const shelf = store.takeCategory(Number(req.params.id));
+    const undo = randomUUID();
+    if (shelf) shelvesGone.set(undo, { at: Date.now(), shelf });
+    for (const [key, r] of shelvesGone) if (shelvesGone.size > UNDO_KEPT || Date.now() - r.at > UNDO_MS) shelvesGone.delete(key);
+    return { categories: store.categories(unlocked(req)), undo };
+  });
+  app.post<{ Body: { undo?: unknown } }>("/api/library-bulk/shelf-restore", async (req, reply) => {
+    const key = String(req.body?.undo ?? "");
+    const r = shelvesGone.get(key);
+    if (!r || Date.now() - r.at > UNDO_MS) return reply.code(404).send({ error: "It's too late to undo that. Make the shelf again." });
+    store.restoreCategory(r.shelf);
+    shelvesGone.delete(key);
+    return { categories: store.categories(unlocked(req)) };
   });
 
   const removed = new Map<string, { at: number; series: LibrarySnapshot[] }>();

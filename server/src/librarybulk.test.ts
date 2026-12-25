@@ -40,6 +40,23 @@ async function setup() {
 }
 
 describe("library bulk actions", () => {
+  it("undoes deleting a shelf: same name, place and series", async () => {
+    const { app, store, call, item } = await setup();
+    const [a, b, c] = ["Reading", "Dropped", "Later"].map((n) => store.createCategory(n));
+    store.setSeriesCategories(1, [b, c]);
+    store.setSeriesCategories(9, [b]);
+    const gone = (await app.inject({ method: "DELETE", url: `/api/library-bulk/shelf/${b}` })).json();
+    expect(gone.categories.map((x: { id: number }) => x.id)).toEqual([a, c]);
+    expect(item(1)!.categories).toEqual([c]);
+    // Removed from the library in the meantime: it stays removed.
+    store.removeFromLibrary(9);
+    const back = await call("shelf-restore", { undo: gone.undo });
+    expect(back.categories.map((x: { name: string }) => x.name)).toEqual(["Reading", "Dropped", "Later"]);
+    expect(item(1)!.categories.sort()).toEqual([b, c]);
+    expect(store.seriesCategories(9)).toEqual([]);
+    expect((await call("shelf-restore", { undo: gone.undo })).status).toBe(404);
+  });
+
   it("sets the shelves of several series, and leaves 18+ ones alone while locked", async () => {
     const { store, call, item } = await setup();
     const [a, b] = [store.createCategory("Reading"), store.createCategory("Dropped")];

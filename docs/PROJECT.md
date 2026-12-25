@@ -224,7 +224,9 @@ Schema changes are made in the `Store` constructor with `CREATE TABLE IF NOT EXI
   marks nothing. Chapters more than one back become empty boxes of the same height; scrolling back brings them back. Previous,
   Next and the chapter picker still open a chapter fresh. The end screen shows after the last chapter, or when the
   next one can't be loaded.
-- **Library**: shelves as a tab row, sorts (recently read, recently updated = when a check last found a chapter,
+- **Library**: shelves as a tab row. Deleting a shelf (Edit shelves) has no confirm; the toast's **Undo** brings it
+  back with its name, place and series (`DELETE /api/library-bulk/shelf/:id`, `POST /api/library-bulk/shelf-restore`;
+  the deleted shelf is kept in memory for 10 minutes and written back in one transaction), sorts (recently read, recently updated = when a check last found a chapter,
   most unread, A–Z), unread counts, caught-up states. Filters (Dec 25; `libraryFilter.ts`, `LibraryFilters.tsx`) by
   tag (all picked), source (any picked) and reading state (Unread, which includes series not started; Not started;
   Caught up), kept in the address (`?tag=&source=&show=`). Their choices come only from the series listed, so 18+

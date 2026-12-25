@@ -27,3 +27,21 @@ test("a large number shows as 99+, and none shows nothing", async ({ page }, inf
   await page.goto("/#/history");
   await expect(entry).toHaveAccessibleName("Updates");
 });
+
+test("a deleted shelf comes back with Undo", async ({ page, request }, info) => {
+  // Its own shelf and series per project: both can run against the same server.
+  const manga = info.project.name === "phone" ? 1012 : 1013;
+  const name = `Shelf ${info.project.name}`;
+  const { id } = await (await request.post("/api/categories", { data: { name } })).json();
+  await request.put(`/api/library/${manga}/categories`, { data: { ids: [id] } });
+  await page.goto("/#/library");
+  await page.getByRole("button", { name: "Edit shelves" }).click();
+  const sheet = page.getByRole("dialog", { name: "Shelves" });
+  await sheet.getByRole("button", { name: `Delete ${name}` }).click();
+  await expect(sheet.getByRole("textbox", { name: `Rename ${name}` })).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(sheet.getByRole("textbox", { name: `Rename ${name}` })).toBeVisible();
+  await sheet.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("tab", { name: new RegExp(`^${name}`) }).click();
+  await expect(page.locator(".gridCard")).toHaveCount(1);
+});

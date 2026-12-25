@@ -193,7 +193,8 @@ export interface Category {
 export const categories = () => getJson<{ categories: Category[] }>("/api/categories");
 export const createCategory = (name: string) => send("POST", "/api/categories", { name }) as Promise<{ id: number; categories: Category[] }>;
 export const renameCategory = (id: number, name: string) => send("PATCH", `/api/categories/${id}`, { name }) as Promise<{ categories: Category[] }>;
-export const deleteCategory = (id: number) => send("DELETE", `/api/categories/${id}`) as Promise<{ categories: Category[] }>;
+export const deleteCategory = (id: number) => send("DELETE", `/api/library-bulk/shelf/${id}`) as Promise<{ categories: Category[]; undo: string }>;
+export const restoreCategory = (undo: string) => send("POST", "/api/library-bulk/shelf-restore", { undo }) as Promise<{ categories: Category[] }>;
 export const setSeriesCategories = (mangaId: number, ids: number[]) =>
   send("PUT", `/api/library/${mangaId}/categories`, { ids }) as Promise<{ categories: number[] }>;
 

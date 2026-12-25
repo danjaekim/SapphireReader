@@ -1,7 +1,8 @@
 import { Loading } from "./Loading";
+import { toast, toastError } from "./toast";
 import { tidyTitle } from "./titles";
 import { useEffect, useState, type MouseEvent } from "react";
-import { categories as loadCategories, createCategory, deleteCategory, library, openChapter, renameCategory, thumbnailUrl, type Category, type LibraryItem } from "./api";
+import { categories as loadCategories, createCategory, deleteCategory, restoreCategory, library, openChapter, renameCategory, thumbnailUrl, type Category, type LibraryItem } from "./api";
 import { useLibraryCheck } from "./libraryCheck";
 import { navigate, pageHref, readHref, seriesHref } from "./route";
 import { choicesOf, filterParams, filtersFrom, knownFilters, LIB_SORTS, matchesFilters, sortLibrary, type LibraryFilters, type LibSort } from "./libraryFilter";
@@ -131,6 +132,7 @@ export function Library({ params }: { params: URLSearchParams }) {
             setCats(next);
             if (shelf !== "all" && !next.some((c) => c.id === shelf)) setShelf("all");
           }}
+          onRestored={() => void library().then((r) => setItems(r.items), () => {})}
           onClose={() => setEditing(false)}
         />
       )}
@@ -212,13 +214,36 @@ export function Library({ params }: { params: URLSearchParams }) {
 }
 
 /** Add, rename and remove shelves (e.g. Reading, Plan to read, Dropped). */
-function ShelfEditor({ cats, onChange, onClose }: { cats: Category[]; onChange: (c: Category[]) => void; onClose: () => void }) {
+function ShelfEditor({ cats, onChange, onRestored, onClose }: { cats: Category[]; onChange: (c: Category[]) => void; onRestored: () => void; onClose: () => void }) {
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const run = async (p: Promise<{ categories: Category[] }>) => {
     setError(null);
     try {
       onChange((await p).categories);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "That didn't work.");
+    }
+  };
+  // No "are you sure": Undo puts the shelf back, even after this sheet has closed.
+  const remove = async (c: Category) => {
+    setError(null);
+    try {
+      const { categories, undo } = await deleteCategory(c.id);
+      onChange(categories);
+      toast(`Deleted the ${c.name} shelf.`, {
+        action: {
+          label: "Undo",
+          run: () =>
+            void restoreCategory(undo).then(
+              (r) => {
+                onChange(r.categories);
+                onRestored();
+              },
+              (e: unknown) => toastError(e instanceof Error ? e.message : "Couldn't undo that."),
+            ),
+        },
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : "That didn't work.");
     }
@@ -238,7 +263,7 @@ function ShelfEditor({ cats, onChange, onClose }: { cats: Category[]; onChange: 
                 maxLength={40}
                 onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== c.name && run(renameCategory(c.id, e.target.value))}
               />
-              <button type="button" className="iconBtn" aria-label={`Delete ${c.name}`} onClick={() => run(deleteCategory(c.id))}>🗑</button>
+              <button type="button" className="iconBtn" aria-label={`Delete ${c.name}`} onClick={() => void remove(c)}>🗑</button>
             </li>
           ))}
         </ul>
