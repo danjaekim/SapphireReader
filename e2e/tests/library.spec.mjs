@@ -1,4 +1,4 @@
-import { titleOf } from "../engine.mjs";
+import { CHAPTERS, titleOf } from "../engine.mjs";
 import { expect, test } from "../app.mjs";
 
 const cards = (page) => page.locator(".gridCard");
@@ -47,4 +47,56 @@ test("Recently updated puts series with new chapters first", async ({ page }) =>
   await expect(page.locator(".gridTitle").first()).toHaveText(titleOf(1007));
   await page.reload();
   await expect(page.getByLabel("Sort")).toHaveValue("updated");
+});
+
+/** Turns on Select and picks these series (ones no other test here relies on). */
+async function select(page, ids) {
+  await page.goto("/#/library");
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  for (const id of ids) await page.getByRole("button", { name: `Select ${titleOf(id)}`, exact: true }).click();
+  await expect(page.getByText(`${ids.length} selected`)).toBeVisible();
+}
+const saved = async (request, ids) => (await (await request.get("/api/library")).json()).items.filter((i) => ids.includes(i.mangaId));
+
+test("Select mode moves series to a shelf, and Undo moves them back", async ({ page, request }, info) => {
+  const ids = [1020, 1021];
+  const name = `Later ${info.project.name}`;
+  const { id: shelf } = await (await request.post("/api/categories", { data: { name } })).json();
+  await select(page, ids);
+  await page.getByRole("button", { name: "Shelf", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name }).click();
+  await expect(page.getByText(`Moved 2 series to ${name}.`)).toBeVisible();
+  expect((await saved(request, ids)).map((i) => i.categories)).toEqual([[shelf], [shelf]]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(async () => (await saved(request, ids)).map((i) => i.categories)).toEqual([[], []]);
+});
+
+test("Select mode marks series read after asking, with the count", async ({ page, request }, info) => {
+  const ids = info.project.name === "phone" ? [1022] : [1023];
+  await select(page, ids);
+  await page.getByRole("button", { name: "Mark read" }).click();
+  const ask = page.getByRole("dialog", { name: `Mark ${CHAPTERS} chapters read?` });
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  expect((await saved(request, ids))[0].unread).toBe(CHAPTERS);
+  await page.getByRole("button", { name: "Mark read" }).click();
+  await ask.getByRole("button", { name: "Mark read" }).click();
+  await expect(page.getByText(`Marked ${CHAPTERS} chapters read in 1 series.`)).toBeVisible();
+  expect((await saved(request, ids))[0].unread).toBe(0);
+});
+
+test("Select mode queues unread chapters for the NAS", async ({ page, request }, info) => {
+  const id = info.project.name === "phone" ? 1006 : 1005;
+  await select(page, [id]);
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  await page.getByRole("dialog", { name: "Download up to 20 chapters?" }).getByRole("button", { name: "Download" }).click();
+  await expect(page.getByText("Added 20 chapters to the NAS downloads.")).toBeVisible();
+  await request.delete("/api/downloads/queue");
+});
+
+test("Select mode removes series, and Undo brings them back", async ({ page }) => {
+  await select(page, [1018, 1019]);
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(cards(page)).toHaveCount(22);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(cards(page)).toHaveCount(24);
 });

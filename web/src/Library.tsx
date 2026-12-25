@@ -6,6 +6,7 @@ import { useLibraryCheck } from "./libraryCheck";
 import { navigate, pageHref, readHref, seriesHref } from "./route";
 import { choicesOf, filterParams, filtersFrom, knownFilters, LIB_SORTS, matchesFilters, sortLibrary, type LibraryFilters, type LibSort } from "./libraryFilter";
 import { LibraryFilterBar } from "./LibraryFilters";
+import { LibrarySelectBar } from "./LibrarySelect";
 import { chapterText } from "./util";
 import { bestRating, useRating } from "./shared";
 
@@ -17,14 +18,19 @@ function openNext(e: MouseEvent, mangaId: number) {
 }
 
 /** Cover tap: Continue reading cards jump to the reader; caught-up and not-started ones open the series page. */
-function Card({ item, resume = false }: { item: LibraryItem; resume?: boolean }) {
+function Card({ item, resume = false, pick }: { item: LibraryItem; resume?: boolean; pick?: { on: boolean; toggle: () => void } }) {
   const p = item.progress;
   const rating = bestRating(useRating(item.title));
   // Your saved place can lag behind chapters you've already finished, so show whichever is further.
   const at = p ? Math.max(p.chapterNumber, item.readThrough ?? -1) : -1;
   const pct = p && item.latestNumber ? Math.min(100, Math.round((Math.max(at, 0) / item.latestNumber) * 100)) : 0;
   return (
-    <li className="gridCard">
+    <li className={`gridCard ${pick ? "picking" : ""} ${pick?.on ? "picked" : ""}`}>
+      {pick && (
+        <button type="button" className="pickOverlay" aria-pressed={pick.on} aria-label={`${pick.on ? "Deselect" : "Select"} ${tidyTitle(item.title)}`} onClick={pick.toggle}>
+          <span className="pickBox" aria-hidden="true">{pick.on ? "✓" : ""}</span>
+        </button>
+      )}
       <a
         href={resume && item.openChapterId ? readHref(item.mangaId, item.openChapterId) : seriesHref(item.mangaId)}
         onClick={resume && !item.openChapterId ? (e) => openNext(e, item.mangaId) : undefined}
@@ -60,6 +66,8 @@ export function Library({ params }: { params: URLSearchParams }) {
   const [cats, setCats] = useState<Category[]>([]);
   const [shelf, setShelf] = useState<number | "all">("all");
   const [editing, setEditing] = useState(false);
+  // Select mode: the picked series by id (null: off).
+  const [chosen, setChosen] = useState<Set<number> | null>(null);
 
   useEffect(() => {
     loadCategories().then((r) => setCats(r.categories), () => {});
@@ -88,6 +96,19 @@ export function Library({ params }: { params: URLSearchParams }) {
   );
   const reading = shown.filter((i) => i.progress && (i.unread ?? 1) > 0);
   const rest = shown.filter((i) => !reading.includes(i));
+  // Series a filter hides don't count as picked, so an action never touches something out of sight.
+  const picked = chosen ? shown.filter((i) => chosen.has(i.mangaId)) : [];
+  const pickOf = (id: number) =>
+    chosen
+      ? {
+          on: chosen.has(id),
+          toggle: () => {
+            const next = new Set(chosen);
+            next.has(id) ? next.delete(id) : next.add(id);
+            setChosen(next);
+          },
+        }
+      : undefined;
   return (
     <>
       <div className="tabRow libTabs" role="tablist" aria-label="Shelves">
@@ -143,7 +164,27 @@ export function Library({ params }: { params: URLSearchParams }) {
           </select>
         </label>
       </div>
-      <LibraryFilterBar filters={filters} choices={choices} onChange={setFilters} />
+      <LibraryFilterBar
+        filters={filters}
+        choices={choices}
+        onChange={setFilters}
+        extra={
+          <button type="button" className={`filterBtn ${chosen ? "on" : ""}`} aria-pressed={!!chosen} onClick={() => setChosen(chosen ? null : new Set())}>
+            {chosen ? "Cancel" : "Select"}
+          </button>
+        }
+      />
+      {chosen && (
+        <LibrarySelectBar
+          shown={shown}
+          picked={picked}
+          cats={cats}
+          onPick={(ids) => setChosen(new Set(ids))}
+          onChanged={() => void library().then((r) => setItems(r.items), () => {})}
+          onDone={() => setChosen(null)}
+          onEditShelves={() => setEditing(true)}
+        />
+      )}
       {shown.length === 0 &&
         (needle || filtering ? (
           <div className="libEmpty">
@@ -163,9 +204,9 @@ export function Library({ params }: { params: URLSearchParams }) {
           <p className="muted">No series on this shelf yet. Open a series and pick its shelves under Add to library.</p>
         ))}
       {reading.length > 0 && <h3>Continue reading</h3>}
-      <ul className="grid">{reading.map((i) => <Card key={i.mangaId} item={i} resume />)}</ul>
+      <ul className="grid">{reading.map((i) => <Card key={i.mangaId} item={i} resume pick={pickOf(i.mangaId)} />)}</ul>
       {rest.length > 0 && <h3>{reading.length ? "Everything else" : "Library"}</h3>}
-      <ul className="grid">{rest.map((i) => <Card key={i.mangaId} item={i} />)}</ul>
+      <ul className="grid">{rest.map((i) => <Card key={i.mangaId} item={i} pick={pickOf(i.mangaId)} />)}</ul>
     </>
   );
 }

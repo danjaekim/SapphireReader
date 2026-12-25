@@ -52,6 +52,12 @@ export interface LibraryItem extends LibraryEntry {
   updatedAt: string | null;
 }
 
+/** A library entry as stored, with its shelves, so removing it can be undone. */
+export interface LibrarySnapshot {
+  row: Record<string, string | number | null>;
+  shelves: number[];
+}
+
 export interface HistoryRow {
   mangaId: number;
   title: string;
@@ -1268,6 +1274,25 @@ export class Store {
       this.db.prepare("DELETE FROM library WHERE manga_id = ?").run(mangaId);
       this.db.prepare("DELETE FROM library_categories WHERE manga_id = ?").run(mangaId);
     });
+  }
+
+  librarySnapshot(mangaIds: number[]): LibrarySnapshot[] {
+    const get = this.db.prepare("SELECT * FROM library WHERE manga_id = ?");
+    return mangaIds.flatMap((id) => {
+      const row = get.get(id) as LibrarySnapshot["row"] | undefined;
+      return row ? [{ row: { ...row }, shelves: this.seriesCategories(id) }] : [];
+    });
+  }
+
+  /** Puts removed entries back as they were; ones added again since are left alone. */
+  restoreLibrary(entries: LibrarySnapshot[]): void {
+    for (const { row, shelves } of entries) {
+      const columns = Object.keys(row);
+      const added = this.db
+        .prepare(`INSERT OR IGNORE INTO library (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`)
+        .run(...Object.values(row)).changes;
+      if (added) this.setSeriesCategories(row.manga_id as number, shelves);
+    }
   }
 
   /** Remembers a series' genres so "For you" can learn what you like. */

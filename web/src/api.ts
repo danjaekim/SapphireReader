@@ -237,6 +237,19 @@ export const libraryCheck = () => getJson<CheckStatus>("/api/library/check");
 export const addToLibrary = (id: number, sourceId: string, sourceName: string | null, title: string) =>
   send("PUT", `/api/library/${id}`, { sourceId, sourceName, title });
 export const removeFromLibrary = (id: number) => send("DELETE", `/api/library/${id}`);
+
+/** Library Select mode: what was done, and the series that couldn't be. */
+interface BulkResult {
+  done: number[];
+  failed: number[];
+}
+/** Puts each series on exactly these shelves. */
+export const bulkShelves = (series: { mangaId: number; shelves: number[] }[]) => send("PUT", "/api/library-bulk/shelves", { series }) as Promise<BulkResult>;
+export const bulkRead = (ids: number[]) => send("POST", "/api/library-bulk/read", { ids }) as Promise<BulkResult & { chapters: number }>;
+export const bulkDownload = (ids: number[]) => send("POST", "/api/library-bulk/download", { ids }) as Promise<BulkResult & { queued: number }>;
+export const bulkRemove = (ids: number[]) => send("POST", "/api/library-bulk/remove", { ids }) as Promise<BulkResult & { undo: string }>;
+export const bulkRestore = (undo: string) => send("POST", "/api/library-bulk/restore", { undo }) as Promise<BulkResult>;
+
 export interface ProgressInput {
   chapterId: number;
   chapterNumber: number;

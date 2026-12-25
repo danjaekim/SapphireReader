@@ -11,6 +11,7 @@ import type { Config } from "./config.js";
 import { checkEngine, engineFile, engineQuery } from "./engine.js";
 import { AdultGate, clearedCookie, sessionCookie } from "./adult.js";
 import { oneCopyEach } from "./copies.js";
+import { registerLibraryBulk } from "./librarybulk.js";
 import { changelog, clearUpdateCache, requestUpdate, updateInfo } from "./updater.js";
 import { rankByAnilist, ratingsFor, type RatingMeta } from "./ratings.js";
 import { parseDescription } from "./description.js";
@@ -2525,6 +2526,14 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     if (!Number.isInteger(id) || id < 0) return reply.code(400).send({ error: "Bad id." });
     store.removeFromLibrary(id);
     return { ok: true };
+  });
+
+  registerLibraryBulk(app, {
+    store,
+    unlocked: (req) => gate.unlocked(req.headers.cookie),
+    storedChapters: (id) => fetchStoredChapters(config, id, fetchImpl),
+    afterRead: autoDeleteFor,
+    kick: () => downloader.kick(),
   });
 
   /**

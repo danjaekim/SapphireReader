@@ -14,7 +14,7 @@ What it does:
   from "Uncensored" and the like), a side-by-side compare to pick the main copy, and a choice of which
   copy's name, cover and description show.
 - A reader (scroll or paged, set per device) that remembers your place everywhere; History; a Liked page; mark read.
-- A Library with shelves, categories and sorting; new-chapter alerts through ntfy; offers to move a series
+- A Library with shelves, filters, sorting and actions on several series at once; new-chapter alerts through ntfy; offers to move a series
   to a source that's further ahead, or to a preferred version (for example Uncensored).
 - Discover: For you (taste-based rows, cached and refreshable), Popular, Latest, genre browsing.
 - A separate, PIN-protected 18+ mode (shown in the menu as "Debug mode") with its own library, Discover and recommendations, unlocked with the PIN or Face ID (a passkey, on the https address).

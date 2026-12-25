@@ -767,6 +767,11 @@ code.versionValue { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 
 .libFilters { display: grid; gap: 8px; margin-bottom: 12px; }
 .libState { margin-left: 0; }
+@media (max-width: 720px) {
+  .libFilters .filterControls { gap: 6px; }
+  .libFilters .filterBtn { padding: 0 12px; }
+  .libFilters .filterSort select { width: 112px; padding: 0 6px; }
+}
 .libState select.on { border-color: var(--accent); color: var(--accent); }
 .libEmpty { display: grid; justify-items: start; gap: 8px; }
 
@@ -940,6 +945,11 @@ a.tagOpt { display: inline-flex; align-items: center; text-decoration: none; }
   .pickActions { flex-basis: 100%; margin-left: 0; }
   .pickActions .button { flex: 1; }
 }
+
+.libPick .pickActions .button { padding-left: 12px; padding-right: 12px; white-space: nowrap; }
+.confirmRow { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+.confirmRow .button { min-height: 44px; }
+.keepShelves { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
 
 /* Toasts: short confirmations at the bottom of the screen */
 .toaster {
