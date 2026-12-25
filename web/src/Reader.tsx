@@ -151,8 +151,33 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
     const t = target.current;
     if (!t || t.index !== i || restored.current) return;
     restored.current = true;
-    window.scrollTo(0, window.scrollY + img.getBoundingClientRect().top + img.height * t.offset);
+    held.current = { img, offset: t.offset };
+    keepPlace();
   }
+
+  // Pages above your place can still be loading, and each one changes height when it arrives. Browsers without scroll
+  // anchoring (Safari before iOS 27) then drift to another page, so stay on the place until you scroll yourself.
+  const held = useRef<{ img: HTMLImageElement; offset: number } | null>(null);
+  function keepPlace() {
+    const h = held.current;
+    if (!h) return;
+    if (!h.img.isConnected) return void (held.current = null);
+    const off = h.img.getBoundingClientRect().top + h.img.height * h.offset;
+    if (Math.abs(off) >= 1) window.scrollTo(0, window.scrollY + off);
+  }
+  useEffect(() => {
+    if (!pages || paged || !stripRef.current) return;
+    const sizes = new ResizeObserver(keepPlace);
+    sizes.observe(stripRef.current);
+    const letGo = () => (held.current = null);
+    const moves = ["wheel", "touchmove", "keydown", "mousedown"] as const;
+    moves.forEach((m) => window.addEventListener(m, letGo, { passive: true }));
+    return () => {
+      held.current = null;
+      sizes.disconnect();
+      moves.forEach((m) => window.removeEventListener(m, letGo));
+    };
+  }, [pages, paged, chapterId]);
 
   // Failed pages are short boxes, so the end of the chapter can come into view long before you've read it. Reaching
   // the end only counts as finishing once the last page has loaded and no page is still missing.
@@ -247,6 +272,7 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
 
   function jumpTo(i: number) {
     setAtEnd(false);
+    held.current = null;
     if (paged) return setCurrent(i);
     const el = stripRef.current?.children[i] as HTMLElement | undefined;
     if (el) window.scrollTo(0, window.scrollY + el.getBoundingClientRect().top);

@@ -46,3 +46,36 @@ test("A page that crashes shows an error screen, and other pages still open", as
   await expect(page.locator(".gridCard").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Reload" })).toHaveCount(0);
 });
+
+test("Resuming stays on your page while earlier pages load (no scroll anchoring, like older iPhones)", async ({ page, request }) => {
+  const id = chapterId(1015, 4);
+  await request.put("/api/progress/1015", { data: { chapterId: id, chapterNumber: 4, chapterName: "Chapter 4", pageIndex: 5, pageOffset: 0.5, finished: false } });
+  await page.addInitScript(() =>
+    document.addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.textContent = "* { overflow-anchor: none !important; }";
+      document.head.append(style);
+    }),
+  );
+  // The saved page arrives first, the ones above it afterwards.
+  await page.route(/\/api\/read\/1015\/.*\/(\d+)/, async (r) => {
+    const n = Number(/\/(\d+)(?:\?|$)/.exec(r.request().url())[1]);
+    await new Promise((f) => setTimeout(f, n === 5 ? 0 : 500 + n * 150));
+    await r.continue();
+  });
+  const place = () =>
+    page.evaluate(() => {
+      const r = document.querySelectorAll(".strip img")[5]?.getBoundingClientRect();
+      return r ? Math.round((-r.top / r.height) * 100) : null;
+    });
+  await page.goto(`/#/read/1015/${id}`);
+  await expect.poll(place).toBe(50);
+  await expect(page.locator(".strip img").nth(4)).not.toHaveClass(/pending/);
+  await expect(page.locator(".strip img").nth(0)).not.toHaveClass(/pending/);
+  await page.waitForTimeout(300);
+  expect(await place()).toBe(50);
+  // Your own scrolling wins from then on.
+  await page.mouse.move(200, 300);
+  await page.mouse.wheel(0, 400);
+  await expect.poll(place).not.toBe(50);
+});

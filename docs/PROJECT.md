@@ -182,7 +182,8 @@ Schema changes are made in the `Store` constructor with `CREATE TABLE IF NOT EXI
   (`/api/manga/:id/saved`, fast) alongside the live answer, so your place is known before the pages
   arrive; if the place still turns up after the pages loaded, it jumps there then (Dan, Dec 18: chapters
   opened at the top the first time and only resumed on the second open, because the slow live answer
-  came after the pages).
+  came after the pages). It then stays on that place while the pages above it load and change height, until you
+  scroll (`keepPlace`, Dec 25: Safari before iOS 27 has no scroll anchoring and drifted to another page).
 - **Library**: shelves as a tab row, sorts (recent, most unread, A–Z), unread counts, caught-up
   states. Tapping a cover in Continue reading opens the reader at your place, or at the next unread chapter once you've
   finished the one you were on (`openChapterId`, Dec 25; Library asks `GET /api/manga/:id/open` when tapped, Home gets it with `/api/home`); in Everything else
@@ -732,7 +733,7 @@ Keep this list current: add items when they come up, remove them when done or dr
 - GHCR package visibility: if private, Watchtower needs `/root/.docker/config.json` mounted.
 
 **Approved Dec 25, being built** (numbers from the [improvement list](https://claude.ai/artifact/Y3GryaouDE79LzvLoLxEUU))
-- Bugs: iPhone resume drift (7), Home
+- Bugs: Home
   titles and chapter numbers (8), silent failures (9).
 - Speed: small covers (3), faster check with progress (4), repeat Discover/Search (10), long chapter lists (11), database
   (12), empty For you (13), saving to the phone (14), Home and Updates rows (15).
