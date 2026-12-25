@@ -358,7 +358,7 @@ export function latestFromChapters(chapters: ChapterInfo[]): LatestChapter {
 const MANGA_QUERY = `
   query ($id: Int!) {
     manga(id: $id) {
-      id sourceId title thumbnailUrl author artist description genre status
+      id sourceId title thumbnailUrl author artist description genre status realUrl
     }
   }`;
 
@@ -379,7 +379,12 @@ export interface MangaDetails {
   description: string | null;
   genre: string[];
   status: string;
+  /** The series' page on the source site, once the engine has read its details. */
+  url: string | null;
 }
+
+/** Only ordinary web addresses are passed on as links. */
+const webUrl = (u: unknown): string | null => (typeof u === "string" && /^https?:\/\//i.test(u) ? u : null);
 
 let detailsHook: ((mangaId: number, tags: string[]) => void) | null = null;
 /** Lets the app remember every series' tags it sees, to learn which tags are common and which are telling. */
@@ -396,7 +401,7 @@ export async function fetchMangaDetails(
   await engineQuery(config, FETCH_MANGA_MUTATION, { input: { id: mangaId } }, { fetchImpl }).catch(() => {});
   const [data, sources] = await Promise.all([
     engineQuery<{
-      manga: Omit<MangaDetails, "sourceName" | "sourceId"> & { sourceId: string | number };
+      manga: Omit<MangaDetails, "sourceName" | "sourceId" | "url"> & { sourceId: string | number; realUrl?: string | null };
     }>(config, MANGA_QUERY, { id: mangaId }, { fetchImpl }),
     listSources(config, fetchImpl).catch(() => [] as EngineSource[]),
   ]);
@@ -413,13 +418,14 @@ export async function fetchMangaDetails(
     description: manga.description,
     genre: manga.genre ?? [],
     status: manga.status,
+    url: webUrl(manga.realUrl),
   };
 }
 
 const STORED_MANGA_QUERY = `
   query ($id: Int!) {
     manga(id: $id) {
-      id sourceId title thumbnailUrl author artist description genre status initialized
+      id sourceId title thumbnailUrl author artist description genre status realUrl initialized
     }
   }`;
 const STORED_CHAPTERS_QUERY = `
@@ -435,7 +441,7 @@ const STORED_CHAPTERS_QUERY = `
  */
 export async function fetchStoredManga(config: Config, mangaId: number, fetchImpl?: FetchLike): Promise<{ details: MangaDetails; initialized: boolean }> {
   const [data, sources] = await Promise.all([
-    engineQuery<{ manga: Omit<MangaDetails, "sourceName" | "sourceId"> & { sourceId: string | number; initialized?: boolean } }>(config, STORED_MANGA_QUERY, { id: mangaId }, { fetchImpl }),
+    engineQuery<{ manga: Omit<MangaDetails, "sourceName" | "sourceId" | "url"> & { sourceId: string | number; realUrl?: string | null; initialized?: boolean } }>(config, STORED_MANGA_QUERY, { id: mangaId }, { fetchImpl }),
     listSources(config, fetchImpl).catch(() => [] as EngineSource[]),
   ]);
   const { manga } = data;
@@ -452,6 +458,7 @@ export async function fetchStoredManga(config: Config, mangaId: number, fetchImp
       description: manga.description,
       genre: manga.genre ?? [],
       status: manga.status,
+      url: webUrl(manga.realUrl),
     },
   };
 }

@@ -10,6 +10,7 @@ import { useSeriesDownloads } from "./useDownloads";
 import { OfflineButton, autoRemoveOn, removeOffline, useOfflineChapters } from "./offline";
 import { useOffline } from "./connection";
 import { forgetForYou } from "./Discover";
+import { chapterName, onlyNumber } from "./util";
 
 const chapterText = (c: { chapterNumber: number; name: string }) =>
   c.chapterNumber >= 0 ? `Chapter ${Number.isInteger(c.chapterNumber) ? c.chapterNumber : c.chapterNumber.toFixed(1)}` : c.name;
@@ -402,7 +403,7 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
           <strong className="readerSeries">{tidyTitle(data?.manga.title ?? "")}</strong>
           <span className="readerSub">
             {chapter ? chapterText(chapter) : ""}
-            {chapter && chapter.chapterNumber >= 0 && chapter.name && !/^ch(apter)?\.?\s*[\d.]+$/i.test(chapter.name.trim()) ? ` · ${chapter.name}` : ""}
+            {chapter && chapter.chapterNumber >= 0 && chapter.name && !onlyNumber(chapter.name) ? ` · ${chapterName(chapter.name, chapter.chapterNumber)}` : ""}
             {pages ? ` · ${pageLabel}` : ""}
           </span>
         </div>

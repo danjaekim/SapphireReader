@@ -526,6 +526,13 @@ toast; otherwise the other listing just opens. From the reader the same chapter 
 from the old source: its chapter list comes from the engine's saved copy (accepting a "Move to X?" offer too). NAS
 downloads of the old listing stay. Also on starts from saved details and gives each source 20 s, so a dead one doesn't hold it up.
 
+**Source link and chapter names** (Dan, Dec 25): Source in the series page's info list opens the series on that source's own
+site in a new tab, from the engine's `realUrl` (`manga.url` on the series answer, http(s) only). The engine fills it when it
+reads a series' details, so until then the name is plain text. Chapter names drop the number they repeat, for display only
+(`chapterName` in `web/src/util.ts`, also in the reader's top bar): "Ch. 434 - Unholy Night" shows "Unholy Night". A name
+that is only "Chapter 152" stays, and so does one whose number isn't the chapter's own; a volume in front is kept. Names
+start in one column and wrap there (`.chNum` / `.chName`); phones still show only the number.
+
 ### 5.7b Chapters listed twice (Dan, Dec 5)
 
 Some sources list a chapter more than once: MangaFire has an official copy (scanlator `official`, its blue check)
@@ -731,6 +738,8 @@ Keep this list current: add items when they come up, remove them when done or dr
   not yet on Dan's phone.
 - Reading matched to new chapter ids, and opening a chapter from another NAS copy while MangaFire is out of
   reach (Dec 25): checked against a fake engine and in Playwright, not yet on Dan's NAS.
+- Source link (Dec 25): checked against a fake engine and in Playwright; whether each source gives the engine a working
+  address isn't checked on Dan's NAS.
 - Page retry with refreshed links (Dec 23): tested against a fake engine; that expired links are what failed on
   Dan's sources is an inference. It relies on the engine's `fetchChapterPages` storing fresh links each time.
 - MangaUpdates recommendations through MangaBaka (`?schema=full` and the `response` field names) and the

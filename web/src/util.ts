@@ -32,3 +32,23 @@ export function chapterDate(iso: string | null): string {
   if (days < 31) return `${Math.floor(days / 7)} weeks ago`;
   return d.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
 }
+
+/**
+ * A chapter's name without the chapter number it repeats: "Ch. 434 - Unholy Night" → "Unholy Night" (display only).
+ * Handles Chapter/Ch./Chap./Episode/Ep./#, a bare "434 - ", and any of - – — : | . as the separator. A volume in front
+ * stays ("Vol. 3 Ch. 12 - Name" → "Vol. 3 - Name"). Left alone: a name that is only the number, one with a different
+ * number (sites that restart per season), and one where nothing readable would be left ("Chapter 12 (2)").
+ */
+export function chapterName(name: string, number: number): string {
+  const full = name.trim();
+  const m = /^(?:(vol(?:ume)?\.?\s*\d+)[\s,:|–—-]*)?(chapter|chap|ch|episode|ep|#)?[.\s]*(\d+(?:\.\d+)?)(?![\d\p{L}])(\s*[-–—:|.]+\s*|\s+|(?=[[(]))(.+)$/iu.exec(full);
+  if (!m || Number(m[3]) !== number) return full;
+  const [, volume, word, , gap, rest] = m;
+  // "7 Days" is a name; "7 - Days" repeats the number.
+  if (!word && !/[-–—:|.]/.test(gap)) return full;
+  if (!/\p{L}/u.test(rest)) return full;
+  return volume ? `${volume} - ${rest.trim()}` : rest.trim();
+}
+
+/** Whether a chapter's name says nothing beyond its number ("Chapter 152", "Ep. 7"). */
+export const onlyNumber = (name: string) => /^(chapter|chap|ch|episode|ep|#)?[.\s]*\d+(\.\d+)?$/i.test(name.trim());

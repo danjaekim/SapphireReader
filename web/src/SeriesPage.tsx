@@ -17,7 +17,7 @@ import { resetHiddenCache, useRating } from "./shared";
 import { clearPagedCache } from "./usePaged";
 import { canonKey } from "./genres";
 import { forgetForYou } from "./Discover";
-import { chapterDate, statusLabel } from "./util";
+import { chapterName, chapterDate, statusLabel } from "./util";
 
 function chapterLabel(c: { name: string; chapterNumber: number }): string {
   return c.chapterNumber >= 0 ? `Ch. ${Number.isInteger(c.chapterNumber) ? c.chapterNumber : c.chapterNumber.toFixed(1)}` : c.name;
@@ -877,7 +877,16 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
                 <dl className="infoList">
                   <div><dt>Status</dt><dd>{status}</dd></div>
                   {info.year && <div><dt>Year</dt><dd>{info.year}</dd></div>}
-                  {data.manga.sourceName && <div><dt>Source</dt><dd>{data.manga.sourceName}</dd></div>}
+                  {data.manga.sourceName && (
+                    <div>
+                      <dt>Source</dt>
+                      <dd>
+                        {data.manga.url ? (
+                          <a className="sourceLink" href={data.manga.url} target="_blank" rel="noreferrer" title={`Open this series on ${data.manga.sourceName}`}>{data.manga.sourceName} <span aria-hidden="true">↗</span></a>
+                        ) : data.manga.sourceName}
+                      </dd>
+                    </div>
+                  )}
                   {author && <div><dt>Author</dt><dd><People names={author} /></dd></div>}
                   {artist && artist !== author && <div><dt>Artist</dt><dd><People names={artist} /></dd></div>}
                   {!single && data.latest.latestNumber !== null && (
@@ -1437,8 +1446,8 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
                             }
                           }}
                         >
-                          <span>{chapterLabel(c)}</span>
-                          {c.name && c.chapterNumber >= 0 && c.name !== chapterLabel(c) && <span className="muted chName"> {c.name}</span>}
+                          <span className={c.chapterNumber >= 0 ? "chNum" : undefined}>{chapterLabel(c)}</span>
+                          {c.name && c.chapterNumber >= 0 && c.name !== chapterLabel(c) && <span className="muted chName" title={c.name}> {chapterName(c.name, c.chapterNumber)}</span>}
                           {onDevice.has(c.id) && !offline && <span className="chOffline" title="Saved on this device" aria-label="Saved on this device"> 📱</span>}
                           <span className="muted date" title={c.uploadDate ? new Date(c.uploadDate).toLocaleDateString() : undefined}>{chapterDate(c.uploadDate)}</span>
                         </a>

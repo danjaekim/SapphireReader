@@ -81,6 +81,8 @@ export interface MangaDetails {
   description: string | null;
   genre: string[];
   status: string;
+  /** The series' page on the source site, when known. */
+  url?: string | null;
 }
 
 export interface ChapterInfo {

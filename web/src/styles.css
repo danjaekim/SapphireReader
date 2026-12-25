@@ -189,9 +189,12 @@ a { color: var(--fg); }
 .chapters { list-style: none; margin: 8px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .chapters li { display: flex; background: var(--panel); }
 .chapters li + li { border-top: 1px solid var(--line); }
-.chapters a { flex: 1; min-width: 0; display: flex; gap: 8px; padding: 12px; text-decoration: none; }
+.chapters a { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 12px; text-decoration: none; }
 .chapters a:hover { background: var(--line); }
-.chapters .date { margin-left: auto; white-space: nowrap; }
+.chapters .date { margin-left: auto; padding-left: 8px; flex: none; white-space: nowrap; }
+/* The number keeps its own column, so a long name wraps beside it and names line up. */
+.chapters .chNum { flex: none; min-width: 4em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.chapters .chName { min-width: 0; overflow-wrap: anywhere; }
 .reading { background: #000; padding-top: 0; }
 .reader { max-width: 800px; width: 100%; margin: 0 auto; }
 .reader { cursor: pointer; }
