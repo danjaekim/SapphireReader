@@ -78,9 +78,9 @@ describe("a source that is down, with new chapter ids", () => {
     expect(store.library(true)[0].progress?.chapterNumber).toBe(1);
   });
 
-  it("says plainly that Cloudflare blocked it", async () => {
+  it("says what to do when the site refuses the request", async () => {
     const { app } = await setup();
-    expect((await app.inject({ url: "/api/manga/10" })).json().detail).toBe("Cloudflare blocked the request.");
+    expect((await app.inject({ url: "/api/manga/10" })).json().detail).toBe("The site refused the request. If it keeps happening, update its extension on the Sources page.");
   });
 });
 

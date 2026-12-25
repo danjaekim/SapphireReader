@@ -313,6 +313,14 @@ copy of the same chapter number saved on the NAS (another copy, or under an old 
 in the `x-sapphire-series` header for this. "Try again" on the whole-chapter error asks for the pages again (it used to
 reload through a link, which did nothing on the iPhone app).
 
+MangaFire's "CloudflareBypassException" (looked into Dec 25; not checked on the NAS): the stable engine (v2.4.2366)
+treats any 403 or 503 from a site behind Cloudflare as a challenge, sends it to the solver, and throws this when the
+solver comes back without a `cf_clearance` cookie. So it also covers a site refusing an outdated extension or asking its own
+captcha. MangaFire changed its API around Dec 17; the extension was fixed in 1.6.43 to 1.6.45 (Dec 17 to 24), so the
+likely fix is updating it on Sources. The engine fix (checking `cf-mitigated`, Suwayomi PR 2599, merged Dec 22) isn't in a
+stable release yet. The page therefore says "The site refused the request" rather than blaming Cloudflare. The solver
+(Byparr) isn't covered by either Watchtower, so it only updates when its image is pulled by hand.
+
 Failed pages (Dan, Dec 23: "Try again" never worked). It used to ask the engine for the same page again, which
 kept failing when the image link the engine holds had expired, or when the page came from a NAS download that
 auto-delete had removed while the chapter was open. Now a retry (`/api/read/…?retry=N&chapter=<id>`) fetches the chapter's
@@ -707,8 +715,8 @@ Keep this list current: add items when they come up, remove them when done or dr
 - For you deep rows and AniList "also liked" rows on real sources.
 - Reader resuming on first open and offline (Dec 18): checked in Playwright with a slow fake series answer,
   not yet on Dan's phone.
-- Reading matched to new chapter ids, and opening a chapter from another NAS copy while MangaFire is blocked by
-  Cloudflare (Dec 25): checked against a fake engine and in Playwright, not yet on Dan's NAS.
+- Reading matched to new chapter ids, and opening a chapter from another NAS copy while MangaFire is out of
+  reach (Dec 25): checked against a fake engine and in Playwright, not yet on Dan's NAS.
 - Page retry with refreshed links (Dec 23): tested against a fake engine; that expired links are what failed on
   Dan's sources is an inference. It relies on the engine's `fetchChapterPages` storing fresh links each time.
 - MangaUpdates recommendations through MangaBaka (`?schema=full` and the `response` field names) and the
