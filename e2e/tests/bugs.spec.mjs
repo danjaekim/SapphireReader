@@ -1,6 +1,8 @@
 import { chapterId } from "../engine.mjs";
 import { expect, test } from "../app.mjs";
 
+test.use({ library: "bugs" });
+
 const card = (page, id) => page.locator(".gridCard").filter({ has: page.locator(`a.gridTitle[href="#/series/${id}"]`) }).first().locator("a.gridCover");
 
 for (const name of ["home", "library"]) {

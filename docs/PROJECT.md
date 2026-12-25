@@ -811,7 +811,7 @@ the first fallback only gets the banner once the previous version has this code.
 - `cd web && npx tsc --noEmit -p .`: type check the web app.
 - `cd e2e && npm ci && npm test`: opens the main screens in a real browser at phone and desktop size (build `web/`
   first). `e2e/app.mjs` starts a fake engine (`engine.mjs`) and the real server on free ports with a new seeded database
-  (`seed.ts`) per worker, blocks the internet, and fails a test when the page throws. CI runs it before building the
+  (`seed.ts`) for each spec file and worker (`test.use({ library })`), blocks the internet, and fails a test when the page throws. CI runs it before building the
   image. Playwright is pinned to the version the cloud workspace has.
 - Local run: `cd server && npm run dev` and `cd web && npm run dev`.
 - The cloud sandbox can't reach the manga sites; UI changes are checked against the fake engine above.

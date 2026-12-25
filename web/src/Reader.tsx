@@ -93,9 +93,14 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
 
   useEffect(() => {
     setError(null);
-    settled.current = chapterId;
-    if (flowedTo.current === chapterId && pages) return setCurrent(scrollPosition().pageIndex);
+    if (flowedTo.current === chapterId && pages) {
+      settled.current = chapterId;
+      return setCurrent(scrollPosition().pageIndex);
+    }
     flowedTo.current = null;
+    // Opened fresh: until its own pages are in, the ones on the page belong to where you were (this chapter may even be
+    // among them, further down), and going by them would move straight back.
+    settled.current = null;
     setOpen([]);
     setFailedIn({});
     setLoadedIn({});
@@ -109,7 +114,10 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
       (r) => {
         if (stale) return;
         if (r.movedTo) replaceHash(readHref(mangaId, r.movedTo, startPage));
-        else setOpen([{ id: chapterId, pages: r.pages }]);
+        else {
+          settled.current = chapterId;
+          setOpen([{ id: chapterId, pages: r.pages }]);
+        }
       },
       (e: unknown) => !stale && setError(e instanceof Error ? e.message : "Couldn't load this chapter."),
     );

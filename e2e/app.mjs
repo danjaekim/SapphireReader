@@ -1,5 +1,5 @@
 // The test every spec imports: starts a fake engine and the real server on their own ports with a new
-// database, once per worker, and fails a test when the page crashes.
+// database, once per spec file and worker, and fails a test when the page crashes.
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import net from "node:net";
@@ -22,8 +22,10 @@ const freePort = () =>
   });
 
 export const test = base.extend({
+  // Each spec file names itself with test.use({ library: "..." }), which gives it a server and database of its own.
+  library: ["shared", { option: true, scope: "worker" }],
   engine: [
-    async ({}, use) => {
+    async ({ library }, use) => {
       const engine = await startEngine();
       await use(engine);
       engine.close();

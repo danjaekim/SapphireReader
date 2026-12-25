@@ -1,5 +1,7 @@
 import { expect, test } from "../app.mjs";
 
+test.use({ library: "speed" });
+
 for (const [name, button] of [
   ["library", "Check for new chapters"],
   ["updates", "Check now"],

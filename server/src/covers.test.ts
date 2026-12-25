@@ -63,8 +63,8 @@ describe("small covers", () => {
     const get = (id: number) => cache.get(id, 160, async () => asCover(Buffer.from(`cover ${id}`), "image/jpeg"));
     await Promise.all([1, 2, 3].map(get));
     expect(most).toBe(2);
-    await get(1);
-    await get(4);
+    // Which of the three was written first varies, so use them in a known order.
+    for (const id of [2, 3, 1, 4]) await get(id);
     await vi.waitFor(() => expect(readdirSync(dir).map((f) => Number(f.split("-")[0])).sort()).toEqual([1, 3, 4]));
   });
 });

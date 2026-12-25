@@ -1,6 +1,8 @@
 import { chapterId, PAGES, titleOf } from "../engine.mjs";
 import { expect, test } from "../app.mjs";
 
+test.use({ library: "screens" });
+
 test("Home shows where you left off", async ({ page }) => {
   await page.goto("/#/home");
   await expect(page.getByRole("heading", { name: "Continue reading" })).toBeVisible();

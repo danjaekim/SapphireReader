@@ -4,6 +4,8 @@ import { DatabaseSync } from "node:sqlite";
 import { chapterId, titleOf } from "../engine.mjs";
 import { expect, test } from "../app.mjs";
 
+test.use({ library: "upkeep" });
+
 test("a failed NAS download says when it tries again, and Retry works", async ({ page, request, engine }, info) => {
   // Its own series per project: both can run against the same server.
   const manga = info.project.name === "phone" ? 1020 : 1021;

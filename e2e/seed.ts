@@ -16,5 +16,7 @@ for (let id = 1000; id < 1024; id++) {
   store.setChaptersRead(id, read.map((n) => chapterId(id, n)), true);
   store.recordReadNumbers(id, read, true);
   store.saveProgress(id, { chapterId: chapterId(id, at), chapterNumber: at, chapterName: `Chapter ${at}`, pageIndex: 7, pageOffset: 0.5, finished: true });
+  // A moment apart, so "Recently updated" has an order to show.
+  if (id < 1008) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2);
   if (id < 1008) store.addUpdate({ mangaId: id, title, sourceName: SOURCES[sourceOf(id) - 1], adult: false, latestNumber: CHAPTERS, newCount: 1, caughtUp: true });
 }

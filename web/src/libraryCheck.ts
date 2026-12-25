@@ -55,8 +55,8 @@ export function useLibraryCheck(onDone: () => void): { pressed: boolean; label: 
   const start = useCallback(() => {
     started.current = true;
     setPressed(true);
-    startLibraryCheck().then(follow, (e: unknown) => {
-      if (!gone.current) stop(e instanceof Error ? e.message : "Couldn't check for new chapters.");
+    startLibraryCheck().then(follow, () => {
+      if (!gone.current) stop("Couldn't check for new chapters. Try again.");
     });
   }, [follow]);
 

@@ -1,6 +1,8 @@
 import { CHAPTERS, titleOf } from "../engine.mjs";
 import { expect, test } from "../app.mjs";
 
+test.use({ library: "library" });
+
 const cards = (page) => page.locator(".gridCard");
 const sheet = (page, name) => page.getByRole("dialog", { name });
 
@@ -16,6 +18,7 @@ test("Library filters by source, tag and reading state, and Back undoes it", asy
   await page.getByRole("button", { name: "Tags", exact: true }).click();
   await sheet(page, "Tags").getByRole("button", { name: /^Murim/ }).click();
   await sheet(page, "Tags").getByRole("button", { name: "Show results" }).click();
+  await expect(cards(page)).not.toHaveCount(6);
   const both = await cards(page).count();
   expect(both).toBeGreaterThan(0);
   expect(both).toBeLessThan(6);

@@ -1,6 +1,8 @@
 import { chapterId, CHAPTERS, LONG, LONG_CHAPTERS, PAGES } from "../engine.mjs";
 import { expect, test } from "../app.mjs";
 
+test.use({ library: "reading" });
+
 const savedOnDevice = (page, id) =>
   page.evaluate(async (chapter) => {
     const cache = await caches.open("sapphire-offline-v1");
