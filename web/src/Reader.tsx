@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type TouchEvent 
 import { chapterPages, saveProgress, series, seriesSaved, setLiked, setReaderPrefs, type PrefsScope, type ReaderPrefs, type SeriesData } from "./api";
 import { DownloadButton } from "./SeriesPage";
 import { applyCopies } from "./copies";
+import { SwitchSource } from "./SwitchSource";
 import { backTo, readHref, replaceHash, seriesHref } from "./route";
 import { useSeriesDownloads } from "./useDownloads";
 import { OfflineButton, autoRemoveOn, removeOffline, useOfflineChapters } from "./offline";
@@ -420,6 +421,7 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
           <p className="bad">{error}</p>
           <div className="readerErrorActions">
             <button type="button" className="button" onClick={(e) => { e.stopPropagation(); setAttempt((n) => n + 1); }}>Try again</button>
+            {!offline && !locked && <SwitchSource mangaId={mangaId} chapterNumber={chapter && chapter.chapterNumber >= 0 ? chapter.chapterNumber : undefined} />}
             <a className="button secondary" href={seriesHref(mangaId)} onClick={(e) => { e.preventDefault(); backTo(seriesHref(mangaId)); }}>Back to the series</a>
           </div>
         </div>

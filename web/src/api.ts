@@ -490,6 +490,9 @@ export interface Alternative {
   chapterCount: number;
   latestNumber: number | null;
 }
+/** Moves a series (its library entry too, when it's there) to another listing of it. */
+export const switchSource = (mangaId: number, to: number, chapterNumber?: number) =>
+  send("POST", `/api/manga/${mangaId}/switch`, { to, chapterNumber }) as Promise<{ mangaId: number; chapterId: number | null; inLibrary: boolean }>;
 export const alternatives = (mangaId: number) => getJson<{ alternatives: Alternative[] }>(`/api/manga/${mangaId}/alternatives`);
 
 export interface TrackerLink {

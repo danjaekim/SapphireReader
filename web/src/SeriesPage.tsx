@@ -9,6 +9,7 @@ import { CompareSheet, type CompareSide } from "./Merges";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { dismissMerge, groupOpenId, type SameSeries, addToLibrary, mangaBaka, setMangaBaka, autoMangaBaka, searchMangaBaka, type BakaInfo, type BakaHit, alternatives, favoriteTags, setFavoriteTags, setLiked, setAdultMark, mergeTitle, unmergeTitle, setCopyPref, setDisplay, setVersion, setPreferredVersion, VERSION_PRESETS, mergePreviews, rawThumbnailUrl, type DisplayChoice, coversChanged, type MergedName, search as searchSources, chapterPages, categories as loadCategories, markChapters, setSeriesCategories, type Category, removeFromLibrary, series, seriesSaved, setPrimaryTags, similar, type SimilarResult, thumbnailUrl, type Alternative, type ChapterInfo, type SeriesData, type SeriesGroup } from "./api";
+import { SwitchSource } from "./SwitchSource";
 import { genreHref, goBack, mbTagHref, pageHref, readHref, searchHref } from "./route";
 import { TrackerLinkCard } from "./Trackers";
 import { useSeriesDownloads } from "./useDownloads";
@@ -853,6 +854,7 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
           </p>
           <div className="actions">
             <button type="button" className="button small" onClick={() => setAttempt((n) => n + 1)}>Try again</button>
+            {!offline && <SwitchSource mangaId={mangaId} others={others} onSwitched={() => seenSeries.clear()} />}
             <button type="button" className="button small secondary" onClick={() => goBack()}>Go back</button>
           </div>
         </div>
@@ -1398,7 +1400,15 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
                     <button type="button" className="linkish" onClick={() => setOffer(null)}>No thanks</button>
                   </div>
                 )}
-                {staleNote && <p className="muted small staleNote">{staleNote} <button type="button" className="linkish" onClick={() => setAttempt((n) => n + 1)}>Try again</button></p>}
+                {staleNote && !offline && (
+                  <div className="staleBox">
+                    <p className="muted small staleNote">{staleNote}</p>
+                    <div className="staleActions">
+                      <button type="button" className="button small secondary" onClick={() => setAttempt((n) => n + 1)}>Try again</button>
+                      <SwitchSource mangaId={mangaId} others={others} onSwitched={() => seenSeries.clear()} />
+                    </div>
+                  </div>
+                )}
                 {data.chapters.length === 0 && refreshing && <ChapterSkeleton rows={8} />}
                 <ul ref={listRef} className={`chapters ${selected.size > 0 ? "picking" : ""} ${offline ? "noPick" : ""}`} style={listMax ? { maxHeight: listMax } : undefined}>
                   {listed.map((c) => {

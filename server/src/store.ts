@@ -865,11 +865,13 @@ export class Store {
     this.addToLibrary({ mangaId: to.mangaId, sourceId: to.sourceId, sourceName: to.sourceName, title: to.title, adult: row.adult === 1 });
     this.db.prepare("UPDATE library SET added_at = ?, genres = ? WHERE manga_id = ?").run(row.added_at as string, row.genres as string, to.mangaId);
     this.setChapterNumbers(to.mangaId, chapters.to.map((c) => c.chapterNumber));
-    this.setSeriesCategories(to.mangaId, this.seriesCategories(fromId));
+    this.setSeriesCategories(to.mangaId, [...new Set([...this.seriesCategories(to.mangaId), ...this.seriesCategories(fromId)])]);
     this.setChaptersRead(to.mangaId, [...readNumbers].map((n) => byNumber.get(n)?.id).filter((x): x is number => x !== undefined), true);
     const p = this.getProgress(fromId);
     const match = p ? byNumber.get(p.chapterNumber) : undefined;
-    if (p && match) {
+    // A place further on in the other listing stays.
+    const there = this.getProgress(to.mangaId);
+    if (p && match && (!there || there.chapterNumber <= p.chapterNumber)) {
       this.saveProgress(to.mangaId, { chapterId: match.id, chapterNumber: match.chapterNumber, chapterName: match.name, pageIndex: p.pageIndex, pageOffset: p.pageOffset, finished: readNumbers.has(match.chapterNumber) });
     }
     this.db.prepare("DELETE FROM library_categories WHERE manga_id = ?").run(fromId);

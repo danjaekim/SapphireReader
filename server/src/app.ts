@@ -948,7 +948,8 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id < 0) return reply.code(400).send({ error: "Bad id." });
     try {
-      const manga = await fetchMangaDetails(config, id, fetchImpl);
+      // The saved details do: this is asked most when the series' own source is down.
+      const manga = await detailsFor(id);
       // Merged series are listed under other names too, so look each one up.
       const names = [...new Set([manga.title, ...mergedWith(manga.title).map((m) => m.title)])].slice(0, 4);
       const found = await Promise.all(names.map((n) => searchAll(config, n, { fetchImpl, onResult: report, scope: scopeFor(req) }).catch(() => null)));
@@ -974,7 +975,8 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
       const alternatives = await Promise.all(
         hits.map(async (h) => {
           try {
-            const latest = latestFromChapters(await chaptersFor(h.mangaId));
+            // One source that hangs doesn't hold up the others.
+            const latest = latestFromChapters(await Promise.race([chaptersFor(h.mangaId), new Promise<never>((_, no) => setTimeout(() => no(new Error("too slow")), 20_000).unref())]));
             return { mangaId: h.mangaId, sourceName: h.sourceName, version: store.versionOf(h.mangaId), ...latest };
           } catch {
             return null;
@@ -2715,7 +2717,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     if (!offer || !item) return reply.code(404).send({ error: "That suggestion is gone." });
     if (item.adult && !gate.unlocked(req.headers.cookie)) return reply.code(403).send({ error: "18+ mode is locked." });
     try {
-      const [from, to] = await Promise.all([chaptersFor(id), chaptersFor(offer.toMangaId)]);
+      const [from, to] = await Promise.all([chaptersOrSaved(id), chaptersFor(offer.toMangaId)]);
       store.switchSource(
         id,
         { mangaId: offer.toMangaId, sourceId: offer.toSourceId, sourceName: offer.toSourceName, title: item.title },
@@ -2724,6 +2726,47 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
       store.recordSeriesMeta(offer.toMangaId, item.title, offer.toSourceName, item.adult);
       store.clearSwitchOffer(id);
       return { mangaId: offer.toMangaId };
+    } catch (err) {
+      req.log.error(err);
+      return reply.code(502).send({ error: "Couldn't load the chapters from the other source." });
+    }
+  });
+
+  /**
+   * Moves a series to another listing of it by hand ("Switch source" when its source can't be reached). In the
+   * library, the entry, shelves and place move; otherwise reading just continues there (read chapters are matched by
+   * number either way). Needs nothing from the old source. Says which chapter there has `chapterNumber`, if any.
+   */
+  app.post<{ Params: { id: string }; Body: { to?: unknown; chapterNumber?: unknown } }>("/api/manga/:id/switch", async (req, reply) => {
+    const id = Number(req.params.id);
+    const toId = req.body?.to;
+    if (!Number.isInteger(id) || id < 0 || !Number.isInteger(toId) || toId === id) return reply.code(400).send({ error: "Pick a source." });
+    const item = store.library(true).find((i) => i.mangaId === id);
+    const title = item?.title ?? store.knownTitle(id) ?? (await detailsFor(id).catch(() => null))?.title;
+    // Only listings found as this same series ("Also on").
+    const target = title ? store.seenListings([groupKey(title)]).find((l) => l.mangaId === toId && groupKey(l.title) === groupKey(title)) : undefined;
+    if (!title || !target) return reply.code(404).send({ error: "That source doesn't have this series." });
+    const sources = await listSources(config, fetchImpl).catch(() => [] as EngineSource[]);
+    const unlocked = gate.unlocked(req.headers.cookie);
+    if (!unlocked && (store.knownAdult(target.mangaId) || !sources.some((x) => x.id === target.sourceId && inScope(x, scopeFor(req))))) {
+      return reply.code(403).send({ error: "18+ mode is locked." });
+    }
+    try {
+      const to = await chaptersOrSaved(target.mangaId);
+      if (item) {
+        const from = await fetchStoredChapters(config, id, fetchImpl).catch(() => [] as ChapterInfo[]);
+        syncReading(id, from);
+        store.switchSource(
+          id,
+          { mangaId: target.mangaId, sourceId: target.sourceId, sourceName: target.sourceName, title: item.title },
+          { from, to: to.map((c) => ({ id: c.id, chapterNumber: c.chapterNumber, name: c.name })) },
+        );
+        store.recordSeriesMeta(target.mangaId, item.title, target.sourceName, item.adult);
+        store.clearSwitchOffer(id);
+      }
+      syncReading(target.mangaId, to);
+      const n = req.body?.chapterNumber;
+      return { mangaId: target.mangaId, chapterId: (typeof n === "number" ? sameNumber(target.mangaId, to, n)?.id : undefined) ?? null, inLibrary: !!item };
     } catch (err) {
       req.log.error(err);
       return reply.code(502).send({ error: "Couldn't load the chapters from the other source." });

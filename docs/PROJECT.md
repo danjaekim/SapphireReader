@@ -111,7 +111,7 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | `offlineLock.ts` | 18+ unlock with no NAS: local PIN hash, passkey ids, last known lock state. |
 | `connection.ts` | Online/offline state (`apiFetch`, `useOffline`), the offline progress queue and its flush. |
 | `api.ts` | Typed client for every endpoint, `thumbnailUrl` (with a cover version bump after merges). |
-| `Home.tsx`, `Search.tsx`, `SearchStart.tsx`, `Library.tsx`, `Discover.tsx`, `Updates.tsx`, `History.tsx`, `Liked.tsx`, `Downloads.tsx`, `Sources.tsx`, `SeriesPage.tsx`, `Reader.tsx`, `Trackers.tsx`, `AdultLock.tsx` (PIN pad, Face ID button and setup), `passkey.ts` (browser side of passkeys), `Merges.tsx` | The pages. `Merges.tsx` also exports `CompareSheet`, the side-by-side compare used before any suggested merge. |
+| `Home.tsx`, `Search.tsx`, `SearchStart.tsx`, `Library.tsx`, `Discover.tsx`, `Updates.tsx`, `History.tsx`, `Liked.tsx`, `Downloads.tsx`, `Sources.tsx`, `SeriesPage.tsx`, `Reader.tsx`, `Trackers.tsx`, `AdultLock.tsx` (PIN pad, Face ID button and setup), `passkey.ts` (browser side of passkeys), `Merges.tsx` | The pages. `SwitchSource.tsx` is the switch button for a source that's down (§5.7). `Merges.tsx` also exports `CompareSheet`, the side-by-side compare used before any suggested merge. |
 | `Results.tsx` | The card grid used everywhere (lazy chapter lookups for near-screen cards, ratings badge, add-to-library, Not interested, Select mode). |
 | `FilterBar.tsx`, `SortSelect.tsx`, `genres.ts` | Sticky filter bar: tabs, genre sheet, source sheet, sort. |
 | `usePaged.ts` | Paged loading with an in-memory cache that restores lists and scroll on Back (`clearPagedCache`), one-page-ahead prefetch and background cover warming (`warmCovers`). |
@@ -516,6 +516,15 @@ source's current latest. Separate from move offers (§5.7), which still search a
   - `other-version`: only another version has newer chapters → "Continue in the Censored version?".
 - Accepting moves the library entry, read chapters (by number), place and shelves. Declining hides
   the offer until that source gets even further ahead. Changing labels drops pending offers.
+
+**Switch source by hand** (Dan, Dec 25): wherever a source can't be reached (the series page's "list saved last time" note
+and its full error, and the reader's "Couldn't load this chapter's pages"), a switch button sits next to Try again
+(`SwitchSource.tsx`): "Switch to X" with one other source, "Switch source" with a list when there are several, using the
+same sources as Also on. `POST /api/manga/:id/switch` (`{ to, chapterNumber? }`) only accepts listings in `seen_listings`
+for the series. In the library, the entry, shelves, read chapters and place move (`store.switchSource`), with Undo in the
+toast; otherwise the other listing just opens. From the reader the same chapter number opens there. Nothing is needed
+from the old source: its chapter list comes from the engine's saved copy (accepting a "Move to X?" offer too). NAS
+downloads of the old listing stay. Also on starts from saved details and gives each source 20 s, so a dead one doesn't hold it up.
 
 ### 5.7b Chapters listed twice (Dan, Dec 5)
 

@@ -103,3 +103,36 @@ describe("cancelling a series' downloads", () => {
     expect(app.downloader.pageFile(10, 902, 0)).toBeNull();
   });
 });
+
+describe("switching a series to another source while its own is down", () => {
+  const post = (app: Awaited<ReturnType<typeof setup>>["app"], id: number, payload: object) => app.inject({ method: "POST", url: `/api/manga/${id}/switch`, payload });
+  const known = (store: Store) =>
+    store.rememberListings("absolute regression", [
+      { mangaId: 10, title: "Absolute Regression", sourceId: "2", sourceName: "MangaFire" },
+      { mangaId: 20, title: "Absolute Regression", sourceId: "2", sourceName: "Asura Scans" },
+    ]);
+
+  it("moves the library entry, shelves, read chapters and place, says where the chapter is, and can go back", async () => {
+    const { app, store } = await setup();
+    readUnderOldIds(store);
+    known(store);
+    const shelf = store.createCategory("Reading");
+    store.setSeriesCategories(10, [shelf]);
+    expect((await post(app, 10, { to: 20, chapterNumber: 5 })).json()).toEqual({ mangaId: 20, chapterId: 905, inLibrary: true });
+    expect(store.library(true)).toMatchObject([{ mangaId: 20, sourceName: "Asura Scans", unread: 1, progress: { chapterNumber: 4 } }]);
+    expect(store.readChapterIds(20)).toEqual([901, 902, 903, 904]);
+    expect(store.seriesCategories(20)).toEqual([shelf]);
+    await post(app, 20, { to: 10 });
+    expect(store.library(true)).toMatchObject([{ mangaId: 10, progress: { chapterNumber: 4 } }]);
+  });
+
+  it("only goes to listings known to be the same series", async () => {
+    const { app, store } = await setup();
+    known(store);
+    expect((await post(app, 10, { to: 99 })).statusCode).toBe(404);
+    expect((await post(app, 10, { to: 10 })).statusCode).toBe(400);
+    store.putSeriesAdult(20, true, "test");
+    expect((await post(app, 10, { to: 20 })).statusCode).toBe(403);
+    expect(store.library(true)[0].mangaId).toBe(10);
+  });
+});
