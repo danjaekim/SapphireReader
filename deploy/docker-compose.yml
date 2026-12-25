@@ -1,15 +1,12 @@
-# Sapphire — Phase 0 engine stack
+# Sapphire's Docker stack
 #
-# Runs the pieces Sapphire's own server will sit on top of:
+# Runs Sapphire and the pieces it sits on top of:
 #   sapphire      the Sapphire app itself (web UI + server), opens at http://<NAS IP>:8080
-#   engine        Suwayomi-Server, used only as a headless runtime for Keiyoushi extensions
+#   engine        Suwayomi-Server, used only as a headless runtime for Keiyoushi extensions; only
+#                 Sapphire talks to it, inside the stack, so it has no port on the NAS
 #   flaresolverr  Cloudflare challenge solver the engine calls when a site blocks it
 #   ntfy          self-hosted push notifications for new chapters
 #   watchtower    updates the sapphire app when a new build is published (Status page: Update now)
-#
-# Phase 0 only: the engine's web UI and port 4567 are exposed so you can install
-# extensions and test your sites by hand. From Phase 1 on, Sapphire's server talks to
-# the engine over the internal network and port 4567 is removed (see the PHASE 1 notes).
 #
 # Before starting: replace every CHANGE_ME value below (the engine password appears twice).
 # Setup guide: docs/phase-0-setup.md
@@ -31,7 +28,7 @@ services:
       - EXTENSION_STORES=["https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"]
       - FLARESOLVERR_ENABLED=true
       - FLARESOLVERR_URL=http://flaresolverr:8191
-      # Login for the Phase 0 web UI. PHASE 1: Sapphire's server uses these too.
+      # The login Sapphire uses to reach the engine (ENGINE_USER and ENGINE_PASSWORD below).
       - AUTH_MODE=basic_auth
       - AUTH_USERNAME=sapphire
       - AUTH_PASSWORD=CHANGE_ME
@@ -41,9 +38,6 @@ services:
       - UPDATE_INTERVAL=0
     volumes:
       - ./data/engine:/home/suwayomi/.local/share/Tachidesk
-    ports:
-      # PHASE 0 ONLY. Remove this in Phase 1 and set WEB_UI_ENABLED=false.
-      - "4567:4567"
     networks:
       - sapphire
 

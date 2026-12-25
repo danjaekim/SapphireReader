@@ -83,6 +83,22 @@ The compose file includes Watchtower, which updates the Sapphire app when a new 
 `sapphire` service and `WATCHTOWER_HTTP_API_TOKEN` on `watchtower` to the same random string. Changes to the
 compose file itself (new services, ports, env vars) still need a redeploy from the Docker app.
 
+### Changing the compose file on the NAS
+
+Edit the copy on the NAS rather than pasting this repo's file over it: yours holds your passwords.
+
+1. In the UGOS **Docker** app, open **Project**, choose `sapphire`, and edit its compose configuration.
+2. Make the change, save, and redeploy the project. Your library, progress and downloads are in `data/`, so they stay.
+3. Open Sapphire > Settings and check that System status shows the engine as reachable (it needs a minute or two to boot).
+
+If you'd rather use SSH: edit `docker-compose.yml` in the project's folder and run `sudo docker compose up -d` there.
+UGOS menu names can differ slightly between versions.
+
+**Closing engine port 4567.** Early setups published the engine on the network. Sapphire reaches it inside the
+stack, so in the `engine` service delete the `ports:` line and the `- "4567:4567"` line under it (leave the ports of
+`sapphire` and `ntfy` alone), then redeploy. Afterwards `http://<NAS IP>:4567` no longer opens. Extensions are
+managed from Sapphire's Sources page.
+
 If an update won't start, Sapphire goes back to the version it replaced on its own and shows a banner with the
 error; install the fix from Settings > Software update once it's out. If even that fails, the app's address shows a
 rescue page with the error and an Update now button.

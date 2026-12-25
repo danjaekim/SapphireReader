@@ -1,5 +1,9 @@
 # Phase 0 setup on the UGREEN DXP2800
 
+> History: this is how the stack was first tested. The compose file no longer publishes the engine's port (4567);
+> Sapphire talks to the engine inside the stack, and extensions are managed on Sapphire's Sources page. To follow
+> the steps below that open the engine by hand, add `ports: ["4567:4567"]` to the `engine` service while you do.
+
 This gets the engine stack running on the NAS so you can test your sources before any
 Sapphire code exists. It takes about 20 minutes.
 

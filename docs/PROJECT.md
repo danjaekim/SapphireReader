@@ -59,7 +59,7 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 - **The engine is only a runtime for extensions.** Sapphire keeps its own library, progress,
   read marks, downloads, settings and recommendations. It never uses the engine's library, UI or
   update checks (`UPDATE_INTERVAL=0`). Covers and pages are proxied through Sapphire so devices
-  never talk to the engine. Engine port 4567 is still published (Phase 0 leftover; see open items).
+  never talk to the engine. The engine has no port on the NAS: only Sapphire reaches it, inside the stack (Dan, Dec 25).
 - **One process serves everything.** The server serves the built web app from `WEB_DIR` and the
   API under `/api`. A service worker (web) caches the app shell and offline chapters.
 - **Series identity.** A *listing* is one series on one source, identified by the engine's manga id
@@ -371,7 +371,7 @@ solver answers without a `cf_clearance` cookie. The stable engine (v2.4.2366, wh
 every 403 or 503 from a site behind Cloudflare to the solver, below the extension's own handling, so a refusal by the site
 itself looks the same and the extension never sees it. Updating the extension to 1.6.45 didn't help. Suwayomi issue 2260 is
 the same error on MangaFire, caused by its own captcha (`captcha_required`) and cleared by solving it in the engine's
-WebView (`http://<NAS>:4567/webview`), but Dan ruled out
+WebView (`:4567/webview`, no longer reachable from outside the stack), but Dan ruled out
 solving puzzles by hand (Dec 25). The engine fix (checking `cf-mitigated`, PR 2599) is only
 in preview builds from v2.4.2524 on; those also carry a one-way database change (user accounts), so don't switch without
 backing up `data/engine`. The page says "The site refused the request" rather than blaming Cloudflare. The solver (Byparr)
@@ -800,7 +800,7 @@ Keep this list current: add items when they come up, remove them when done or dr
 - Reading and library: continuous reading (16), reader settings (19).
 - Polish: Updates count (20), shelf delete (21), phone storage (22), Updates rows (23), icons (24), pop-up keyboard use (25).
 - Upkeep: restore and second backup place (6), download retries (26), checks without alerts (27), file-serving library
-  (28), logs and old cached data (29), closing engine port 4567, splitting `app.ts` and `SeriesPage.tsx` (31, last).
+  (28), logs and old cached data (29), splitting `app.ts` and `SeriesPage.tsx` (31, last).
 
 **Deferred by Dan (revisit later)**
 - MangaFire refusing requests (§5.3): Dan won't solve puzzles by hand, and is fine waiting for the next stable engine
