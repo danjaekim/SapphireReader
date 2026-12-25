@@ -45,3 +45,12 @@ test("a deleted shelf comes back with Undo", async ({ page, request }, info) => 
   await page.getByRole("tab", { name: new RegExp(`^${name}`) }).click();
   await expect(page.locator(".gridCard")).toHaveCount(1);
 });
+
+test("Downloads says how much room this device has, and warns when it's short", async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.storage.estimate = async () => ({ usage: 850e6, quota: 1e9 });
+  });
+  await page.goto("/#/downloads");
+  await expect(page.getByText("Sapphire is using about 850 MB on this device, with about 150 MB still available.")).toBeVisible();
+  await expect(page.getByText("Space is running low.")).toBeVisible();
+});

@@ -136,6 +136,7 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | `libraryCheck.ts` | `useLibraryCheck`: starts a check for new chapters and follows its progress (Library, Updates). |
 | `usePaged.ts` | Paged loading with an in-memory cache that restores lists and scroll on Back (`clearPagedCache`), one-page-ahead prefetch and background cover warming (`warmCovers`). |
 | `shared.ts` | Library id cache and toggle, ratings batching, hidden-adult checks (`useHiddenAdult`, `resetHiddenCache`). |
+| `storageSpace.ts` | Room used and left for offline chapters, and how sizes are written. |
 | `updatesCount.tsx` | The number on the Updates tab and menu entry. |
 | `titles.ts` | `tidyTitle`: display-only cleanup of doujin-style titles. An identical copy lives at `server/src/titles.ts` (used for merge suggestions); a test fails if the two differ. |
 | `offline.tsx`, `parallel.ts`, `useDownloads.ts` | On-device offline chapters (Cache Storage, https only), `saveManyOffline`, auto-remove setting, `OfflineHome`; NAS downloads. |
@@ -255,7 +256,10 @@ Schema changes are made in the `Store` constructor with `CREATE TABLE IF NOT EXI
 - **Suggested merges** (nav, route `merges`): pairs of listings that look like one series (§5.6), each with
   **Compare & merge** and **Not the same**. The series page shows the same kind of pair above Similar
   ("Same series, another listing?") when Similar finds it.
-- **Downloads**: NAS downloads per series and chapters saved on this device.
+- **Downloads**: NAS downloads per series and chapters saved on this device. The device section says about how much
+  room Sapphire is using and how much is left (`storageSpace.ts`, from the browser's `navigator.storage.estimate()`;
+  sizes only, hidden where the browser doesn't say) and warns under 200 MB or 10%. The first save also asks the browser
+  to keep the saved chapters when space runs low (`navigator.storage.persist()`).
 - **Sources**: install/update/remove extensions, health and speed per source, mark a source 18+ or
   not, skip a source in checks, genre support per source.
 - **Settings** (route `status`): theme (auto/light/dark), automation (auto-download next N

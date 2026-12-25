@@ -49,11 +49,18 @@ async function isSaved(chapterId: number): Promise<boolean> {
   return !!(await (await caches.open(CACHE)).match(`${INDEX}${chapterId}`));
 }
 
+let askedToKeep = false;
+/** Asks the browser, at the first save, not to clear saved chapters when space runs low. Not waited for: some browsers ask you. */
+function keepWhenSpaceRunsLow() {
+  if (askedToKeep) return;
+  askedToKeep = true;
+  navigator.storage?.persist?.().catch(() => false);
+}
+
 /** Saves a chapter's pages (and what the reader needs to open it) on this device. */
 export async function saveOffline(mangaId: number, chapterId: number, pages: string[], onProgress?: (done: number) => void) {
   const cache = await caches.open(CACHE);
-  // Ask the browser not to clear these when space runs low.
-  await navigator.storage?.persist?.().catch(() => false);
+  keepWhenSpaceRunsLow();
   // A chapter already on the NAS can be saved while its source is out of reach, with the engine's saved copy of the series.
   let series = await fetch(`/api/manga/${mangaId}`);
   if (!series.ok) series = await fetch(`/api/manga/${mangaId}/saved`);

@@ -7,11 +7,7 @@ import { clearQueue, downloads, downloadsPollMs, type QueueOverview, removeDownl
 import { readHref, seriesHref } from "./route";
 import { autoRemoveOn, offlineSupported, removeOffline, setAutoRemove, useOfflineChapters } from "./offline";
 import { pendingCount } from "./connection";
-
-function size(bytes: number) {
-  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
-  return `${Math.max(1, Math.round(bytes / 1e6))} MB`;
-}
+import { size, useSpace } from "./storageSpace";
 
 const label = (d: DownloadRow) => (d.chapterNumber >= 0 ? `Ch. ${Number.isInteger(d.chapterNumber) ? d.chapterNumber : d.chapterNumber.toFixed(1)}` : d.chapterName);
 
@@ -215,6 +211,8 @@ function OnThisDevice({ adultOn }: { adultOn: boolean }) {
   const items = useOfflineChapters()?.filter((c) => adultOn || c.adult === false) ?? null;
   const [autoRemove, setAuto] = useState(autoRemoveOn());
   const waiting = pendingCount();
+  // The count changes with every save and removal, which is when the sizes do.
+  const space = useSpace(items?.length);
   if (!offlineSupported()) {
     return (
       <section className="card">
@@ -229,6 +227,16 @@ function OnThisDevice({ adultOn }: { adultOn: boolean }) {
   return (
     <section className="card">
       <h3>On this device</h3>
+      {space && (
+        <p className="muted small">
+          Sapphire is using about {size(space.used)} on this device, with about {size(space.free)} still available.
+        </p>
+      )}
+      {space?.low && (
+        <p className="bad small" role="status">
+          Space is running low. Remove some saved chapters, or free up space on this device.
+        </p>
+      )}
       {items === null ? null : items.length === 0 ? (
         <p className="muted small">Nothing yet. On a series page, use "Save next 5 to phone" or tick chapters and choose Save to phone; while reading, 📱 in the top bar saves that chapter.</p>
       ) : (
