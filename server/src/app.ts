@@ -165,7 +165,9 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
    * id, and moves on to the furthest one read elsewhere. Needs no source site.
    */
   function syncReading(id: number, chapters: ChapterInfo[]): void {
-    if (chapters.length === 0) return;
+    if (chapters.length > 0) store.transaction(() => applySync(id, chapters));
+  }
+  function applySync(id: number, chapters: ChapterInfo[]): void {
     const doneHere = new Set(store.readChapterIds(id));
     store.recordReadNumbers(id, chapters.filter((c) => doneHere.has(c.id)).map((c) => c.chapterNumber), true);
     const carried = store.applyReadFromOtherSources(id, chapters);
@@ -2482,7 +2484,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
    * on sources in its scope, and only ones sharing most chapter numbers (so it's the same series).
    */
   async function otherSourcesOf(mangaId: number, ownNumbers: number[]): Promise<{ mangaId: number; sourceName: string; numbers: number[] }[]> {
-    const item = store.library(true).find((i) => i.mangaId === mangaId);
+    const item = store.libraryItem(mangaId);
     if (!item) return [];
     const titles = [item.title, ...mergedWith(item.title).map((m) => m.title)];
     const keys = [...new Set(titles.map(groupKey))];
@@ -2571,7 +2573,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
   async function autoDownloadFor(mangaId: number): Promise<number> {
     const n = automation().autoDownload;
     if (n === 0) return 0;
-    const item = store.library(true).find((i) => i.mangaId === mangaId);
+    const item = store.libraryItem(mangaId);
     if (!item?.progress) return 0;
     const all = await chaptersFor(mangaId);
     const read = new Set(store.readChapterIds(mangaId));
@@ -2619,7 +2621,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
    * library entry there, carrying over read chapters, your place and categories.
    */
   async function autoSwitchFor(mangaId: number): Promise<{ from: string | null; to: string; latest: number; kind: NonNullable<SwitchOffer["kind"]>; toVersion: string | null } | null> {
-    const item = store.library(true).find((i) => i.mangaId === mangaId);
+    const item = store.libraryItem(mangaId);
     if (!item || item.unread !== 0 || item.latestNumber === null) return null;
     const key = `autoswitch.checked.${mangaId}`;
     if (Date.now() - Date.parse(store.getSetting(key) ?? "0") < 20 * 3600 * 1000) return null;
@@ -2720,7 +2722,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
   app.post<{ Params: { id: string } }>("/api/switch-offers/:id/accept", async (req, reply) => {
     const id = Number(req.params.id);
     const offer = store.getSwitchOffer(id);
-    const item = store.library(true).find((i) => i.mangaId === id);
+    const item = store.libraryItem(id);
     if (!offer || !item) return reply.code(404).send({ error: "That suggestion is gone." });
     if (item.adult && !gate.unlocked(req.headers.cookie)) return reply.code(403).send({ error: "18+ mode is locked." });
     try {
@@ -2748,7 +2750,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
     const id = Number(req.params.id);
     const toId = req.body?.to;
     if (!Number.isInteger(id) || id < 0 || !Number.isInteger(toId) || toId === id) return reply.code(400).send({ error: "Pick a source." });
-    const item = store.library(true).find((i) => i.mangaId === id);
+    const item = store.libraryItem(id);
     const title = item?.title ?? store.knownTitle(id) ?? (await detailsFor(id).catch(() => null))?.title;
     // Only listings found as this same series ("Also on").
     const target = title ? store.seenListings([groupKey(title)]).find((l) => l.mangaId === toId && groupKey(l.title) === groupKey(title)) : undefined;
@@ -2960,8 +2962,10 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
       // Unread goes for every copy of the chapter, or the other copy's mark would bring it back.
       const numbers = new Set(picked.map((c) => c.chapterNumber).filter((n) => n >= 0));
       const marked = read ? picked : chapters.filter((c) => picked.includes(c) || numbers.has(c.chapterNumber));
-      store.setChaptersRead(id, marked.map((c) => c.id), read);
-      store.recordReadNumbers(id, marked.map((c) => c.chapterNumber), read);
+      store.transaction(() => {
+        store.setChaptersRead(id, marked.map((c) => c.id), read);
+        store.recordReadNumbers(id, marked.map((c) => c.chapterNumber), read);
+      });
       if (read && marked.length > 0) {
         const furthest = marked.reduce((a, b) => (b.chapterNumber > a.chapterNumber ? b : a));
         const p = store.getProgress(id);

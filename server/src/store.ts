@@ -162,6 +162,9 @@ export class Store {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
     this.db.exec("PRAGMA journal_mode = WAL");
+    // With WAL on, NORMAL can't damage the file; a power cut may only lose the last moments of changes. It saves
+    // waiting for the disk on every small write (page turns, tags, source health).
+    this.db.exec("PRAGMA synchronous = NORMAL");
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS library (
         manga_id INTEGER PRIMARY KEY,
@@ -336,12 +339,39 @@ export class Store {
     this.db.exec("CREATE TABLE IF NOT EXISTS rec_cache (kind TEXT NOT NULL, adult INTEGER NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY (kind, adult))");
   }
 
+  private inTransaction = false;
+  /**
+   * Runs several writes as one: all of them land or none do, and the disk is only written once. Calls inside
+   * another one join it. `job` must not wait on anything (no promises), or other requests' writes would join in.
+   */
+  transaction<T>(job: () => T): T {
+    if (this.inTransaction) return job();
+    this.db.exec("BEGIN IMMEDIATE");
+    this.inTransaction = true;
+    try {
+      const out = job();
+      this.db.exec("COMMIT");
+      return out;
+    } catch (err) {
+      try {
+        this.db.exec("ROLLBACK");
+      } catch {
+        // SQLite already undid it (a full disk, say).
+      }
+      throw err;
+    } finally {
+      this.inTransaction = false;
+    }
+  }
+
   rememberListings(groupKey: string, listings: { mangaId: number; title: string; sourceId: string; sourceName: string }[]): void {
     const put = this.db.prepare(
       "INSERT INTO seen_listings (manga_id, group_key, title, source_id, source_name, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(manga_id) DO UPDATE SET group_key = excluded.group_key, title = excluded.title, source_id = excluded.source_id, source_name = excluded.source_name, at = excluded.at",
     );
     const now = new Date().toISOString();
-    for (const l of listings) put.run(l.mangaId, groupKey, l.title, l.sourceId, l.sourceName, now);
+    this.transaction(() => {
+      for (const l of listings) put.run(l.mangaId, groupKey, l.title, l.sourceId, l.sourceName, now);
+    });
   }
   /** Listings seen before under these group keys (any of a merged series' keys). */
   seenListings(groupKeys: string[]): { mangaId: number; title: string; sourceId: string; sourceName: string; groupKey: string }[] {
@@ -478,7 +508,9 @@ export class Store {
     const now = new Date().toISOString();
     const add = this.db.prepare("INSERT OR IGNORE INTO read_numbers (title_key, chapter_number, read_at) VALUES (?, ?, ?)");
     const del = this.db.prepare("DELETE FROM read_numbers WHERE title_key = ? AND chapter_number = ?");
-    for (const n of numbers) if (n >= 0) (read ? add.run(key, n, now) : del.run(key, n));
+    this.transaction(() => {
+      for (const n of numbers) if (n >= 0) (read ? add.run(key, n, now) : del.run(key, n));
+    });
   }
 
   /** The chapter numbers of this series that are read, whichever source they were read on. */
@@ -562,14 +594,18 @@ export class Store {
   }
 
   deleteCategory(id: number): void {
-    this.db.prepare("DELETE FROM library_categories WHERE category_id = ?").run(id);
-    this.db.prepare("DELETE FROM categories WHERE id = ?").run(id);
+    this.transaction(() => {
+      this.db.prepare("DELETE FROM library_categories WHERE category_id = ?").run(id);
+      this.db.prepare("DELETE FROM categories WHERE id = ?").run(id);
+    });
   }
 
   setSeriesCategories(mangaId: number, ids: number[]): void {
-    this.db.prepare("DELETE FROM library_categories WHERE manga_id = ?").run(mangaId);
     const add = this.db.prepare("INSERT OR IGNORE INTO library_categories (manga_id, category_id) SELECT ?, id FROM categories WHERE id = ?");
-    for (const id of ids) add.run(mangaId, id);
+    this.transaction(() => {
+      this.db.prepare("DELETE FROM library_categories WHERE manga_id = ?").run(mangaId);
+      for (const id of ids) add.run(mangaId, id);
+    });
   }
 
   seriesCategories(mangaId: number): number[] {
@@ -647,6 +683,10 @@ export class Store {
    * `sourceAdult` says whether a source (by id or name) is an 18+ one, for when a mark is cleared.
    */
   setAdultMark(title: string, mark: boolean | null, sourceAdult: (source: { id?: string | null; name?: string | null }) => boolean = () => false): void {
+    this.transaction(() => this.applyAdultMark(title, mark, sourceAdult));
+  }
+
+  private applyAdultMark(title: string, mark: boolean | null, sourceAdult: (source: { id?: string | null; name?: string | null }) => boolean): void {
     const key = normalizeTitle(title);
     if (!key) return;
     const before = this.adultMark(title);
@@ -785,6 +825,10 @@ export class Store {
    */
   mergeTitles(aliasKey: string, aliasTitle: string, canonKey: string, canonTitle: string, ids: { alias?: number | null; canon?: number | null } = {}): void {
     if (!aliasKey || !canonKey || aliasKey === canonKey) return;
+    this.transaction(() => this.applyMerge(aliasKey, aliasTitle, canonKey, canonTitle, ids));
+  }
+
+  private applyMerge(aliasKey: string, aliasTitle: string, canonKey: string, canonTitle: string, ids: { alias?: number | null; canon?: number | null }): void {
     const now = new Date().toISOString();
     const canonId = ids.canon ?? this.canonOf(canonKey)?.mangaId ?? null;
     this.db.prepare("UPDATE title_alias SET canon_key = ?, canon_title = ?, canon_manga_id = ? WHERE canon_key = ?").run(canonKey, canonTitle, canonId, aliasKey);
@@ -858,12 +902,19 @@ export class Store {
     to: { mangaId: number; sourceId: string; sourceName: string | null; title: string },
     chapters: { from: { id: number; chapterNumber: number }[]; to: { id: number; chapterNumber: number; name: string }[] },
   ): void {
+    this.transaction(() => this.applySwitch(fromId, to, chapters));
+  }
+
+  private applySwitch(
+    fromId: number,
+    to: { mangaId: number; sourceId: string; sourceName: string | null; title: string },
+    chapters: { from: { id: number; chapterNumber: number }[]; to: { id: number; chapterNumber: number; name: string }[] },
+  ): void {
     const row = this.db.prepare("SELECT * FROM library WHERE manga_id = ?").get(fromId) as Record<string, unknown> | undefined;
     if (!row) return;
     const byNumber = new Map(chapters.to.filter((c) => c.chapterNumber >= 0).map((c) => [c.chapterNumber, c]));
-    const readNumbers = new Set(
-      chapters.from.filter((c) => this.readChapterIds(fromId).includes(c.id)).map((c) => c.chapterNumber),
-    );
+    const readHere = new Set(this.readChapterIds(fromId));
+    const readNumbers = new Set(chapters.from.filter((c) => readHere.has(c.id)).map((c) => c.chapterNumber));
     this.addToLibrary({ mangaId: to.mangaId, sourceId: to.sourceId, sourceName: to.sourceName, title: to.title, adult: row.adult === 1 });
     this.db.prepare("UPDATE library SET added_at = ?, genres = ? WHERE manga_id = ?").run(row.added_at as string, row.genres as string, to.mangaId);
     this.setChapterNumbers(to.mangaId, chapters.to.map((c) => c.chapterNumber));
@@ -992,14 +1043,16 @@ export class Store {
        VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?)
        ON CONFLICT(chapter_id) DO UPDATE SET status = 'queued', error = NULL WHERE downloads.status = 'failed'`,
     );
-    let added = 0;
     const now = new Date().toISOString();
-    for (const c of chapters) {
-      const before = this.getDownload(c.id);
-      insert.run(c.id, series.mangaId, series.title, series.sourceName, series.adult ? 1 : 0, c.name, c.number, now);
-      if (!before || before.status === "failed") added++;
-    }
-    return added;
+    return this.transaction(() => {
+      let added = 0;
+      for (const c of chapters) {
+        const before = this.getDownload(c.id);
+        insert.run(c.id, series.mangaId, series.title, series.sourceName, series.adult ? 1 : 0, c.name, c.number, now);
+        if (!before || before.status === "failed") added++;
+      }
+      return added;
+    });
   }
 
   getDownload(chapterId: number): DownloadRow | null {
@@ -1057,14 +1110,14 @@ export class Store {
       .run(u.mangaId, u.title, u.sourceName, u.adult ? 1 : 0, u.latestNumber, u.newCount, u.caughtUp ? 1 : 0, new Date().toISOString(), u.elsewhere ? 1 : 0);
   }
 
-  updates(opts: { includeAdult?: boolean; caughtUpOnly?: boolean; limit?: number } = {}): UpdateRow[] {
+  updates(opts: { includeAdult?: boolean; caughtUpOnly?: boolean; limit?: number } = {}, library: LibraryItem[] = this.library(true)): UpdateRow[] {
     const { includeAdult = false, caughtUpOnly = false, limit = 100 } = opts;
     const where = [includeAdult ? "1" : "adult = 0", caughtUpOnly ? "caught_up = 1" : "1"].join(" AND ");
     // Whether each update has since been dealt with: read on any source of the series (read numbers are kept
     // per series, not per listing), or now on the library's own source (an "elsewhere" update that caught up).
     const readStmt = this.db.prepare("SELECT 1 FROM read_numbers WHERE title_key = ? AND chapter_number >= ? LIMIT 1");
     const mine = new Map<string, number>();
-    for (const l of this.library(true)) {
+    for (const l of library) {
       const k = normalizeTitle(l.title);
       if (l.latestNumber !== null) mine.set(k, Math.max(mine.get(k) ?? -1, l.latestNumber));
     }
@@ -1100,9 +1153,11 @@ export class Store {
    */
   updateFeed(opts: { includeAdult?: boolean; caughtUpOnly?: boolean; limit?: number } = {}): (UpdateRow & { unread: number })[] {
     const { includeAdult = false, caughtUpOnly = false, limit = 100 } = opts;
-    const rows = this.updates({ includeAdult, limit: 500 });
+    const library = this.library(true);
+    const rows = this.updates({ includeAdult, limit: 500 }, library);
     const lib = new Map<string, LibraryItem>();
-    for (const l of this.library(includeAdult)) {
+    for (const l of library) {
+      if (l.adult && !includeAdult) continue;
       const k = normalizeTitle(l.title);
       if (k && !lib.has(k)) lib.set(k, l);
     }
@@ -1205,8 +1260,10 @@ export class Store {
 
   /** Removes a series from the library but keeps its reading history. */
   removeFromLibrary(mangaId: number): void {
-    this.db.prepare("DELETE FROM library WHERE manga_id = ?").run(mangaId);
-    this.db.prepare("DELETE FROM library_categories WHERE manga_id = ?").run(mangaId);
+    this.transaction(() => {
+      this.db.prepare("DELETE FROM library WHERE manga_id = ?").run(mangaId);
+      this.db.prepare("DELETE FROM library_categories WHERE manga_id = ?").run(mangaId);
+    });
   }
 
   /** Remembers a series' genres so "For you" can learn what you like. */
@@ -1427,22 +1484,24 @@ export class Store {
 
   saveProgress(mangaId: number, input: ProgressInput): void {
     const now = new Date().toISOString();
-    this.db
-      .prepare(
-        `INSERT INTO progress (manga_id, chapter_id, chapter_number, chapter_name, page_index, page_offset, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(manga_id) DO UPDATE SET
-           chapter_id = excluded.chapter_id, chapter_number = excluded.chapter_number,
-           chapter_name = excluded.chapter_name, page_index = excluded.page_index,
-           page_offset = excluded.page_offset, updated_at = excluded.updated_at`,
-      )
-      .run(mangaId, input.chapterId, input.chapterNumber, input.chapterName, input.pageIndex, input.pageOffset, now);
-    if (input.finished) {
+    this.transaction(() => {
       this.db
-        .prepare("INSERT OR IGNORE INTO chapters_read (manga_id, chapter_id, read_at) VALUES (?, ?, ?)")
-        .run(mangaId, input.chapterId, now);
-      this.recordReadNumbers(mangaId, [input.chapterNumber], true);
-    }
+        .prepare(
+          `INSERT INTO progress (manga_id, chapter_id, chapter_number, chapter_name, page_index, page_offset, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(manga_id) DO UPDATE SET
+             chapter_id = excluded.chapter_id, chapter_number = excluded.chapter_number,
+             chapter_name = excluded.chapter_name, page_index = excluded.page_index,
+             page_offset = excluded.page_offset, updated_at = excluded.updated_at`,
+        )
+        .run(mangaId, input.chapterId, input.chapterNumber, input.chapterName, input.pageIndex, input.pageOffset, now);
+      if (input.finished) {
+        this.db
+          .prepare("INSERT OR IGNORE INTO chapters_read (manga_id, chapter_id, read_at) VALUES (?, ?, ?)")
+          .run(mangaId, input.chapterId, now);
+        this.recordReadNumbers(mangaId, [input.chapterNumber], true);
+      }
+    });
   }
 
   getProgress(mangaId: number): Progress | null {
@@ -1460,10 +1519,12 @@ export class Store {
     const now = new Date().toISOString();
     const add = this.db.prepare("INSERT OR IGNORE INTO chapters_read (manga_id, chapter_id, read_at) VALUES (?, ?, ?)");
     const del = this.db.prepare("DELETE FROM chapters_read WHERE manga_id = ? AND chapter_id = ?");
-    for (const c of chapterIds) {
-      if (read) add.run(mangaId, c, now);
-      else del.run(mangaId, c);
-    }
+    this.transaction(() => {
+      for (const c of chapterIds) {
+        if (read) add.run(mangaId, c, now);
+        else del.run(mangaId, c);
+      }
+    });
   }
 
   readChapterIds(mangaId: number): number[] {
@@ -1476,22 +1537,46 @@ export class Store {
 
   /** 18+ series are left out unless `includeAdult` is set (the 18+ lock is open, or a background check). */
   library(includeAdult = false): LibraryItem[] {
+    // Most recently read first; never-read series after those, newest addition first.
+    return this.libraryRows(includeAdult ? "1" : "l.adult = 0").sort((a, b) =>
+      (b.progress?.updatedAt ?? "").localeCompare(a.progress?.updatedAt ?? "") || b.addedAt.localeCompare(a.addedAt),
+    );
+  }
+
+  /** One library series (18+ or not), or null when it isn't in the library. */
+  libraryItem(mangaId: number): LibraryItem | null {
+    return this.libraryRows("l.manga_id = ?", mangaId)[0] ?? null;
+  }
+
+  private libraryRows(where: string, id?: number): LibraryItem[] {
+    const one = id === undefined ? [] : [id];
+    // Each series comes with your place and whether that place's chapter is finished.
     const rows = this.db
-      .prepare(includeAdult ? "SELECT * FROM library" : "SELECT * FROM library WHERE adult = 0")
-      .all() as Record<string, unknown>[];
+      .prepare(
+        `SELECT l.*, p.chapter_id, p.chapter_number, p.chapter_name, p.page_index, p.page_offset, p.updated_at,
+                EXISTS (SELECT 1 FROM chapters_read c WHERE c.manga_id = p.manga_id AND c.chapter_id = p.chapter_id) AS place_read
+         FROM library l LEFT JOIN progress p ON p.manga_id = l.manga_id WHERE ${where}`,
+      )
+      .all(...one) as Record<string, unknown>[];
     const maxRead = new Map<string, number>();
-    for (const r of this.db.prepare("SELECT title_key, MAX(chapter_number) AS n FROM read_numbers GROUP BY title_key").all() as { title_key: string; n: number }[]) maxRead.set(r.title_key, r.n);
-    const items = rows.map<LibraryItem>((row) => {
+    if (id === undefined) for (const r of this.db.prepare("SELECT title_key, MAX(chapter_number) AS n FROM read_numbers GROUP BY title_key").all() as { title_key: string; n: number }[]) maxRead.set(r.title_key, r.n);
+    const shelves = new Map<number, number[]>();
+    for (const r of this.db.prepare(`SELECT manga_id, category_id FROM library_categories ${id === undefined ? "" : "WHERE manga_id = ?"}`).all(...one) as { manga_id: number; category_id: number }[]) {
+      const list = shelves.get(r.manga_id);
+      if (list) list.push(r.category_id);
+      else shelves.set(r.manga_id, [r.category_id]);
+    }
+    return rows.map<LibraryItem>((row) => {
       const mangaId = row.manga_id as number;
       const numbers = JSON.parse(row.chapter_numbers as string) as number[];
-      const progress = this.getProgress(mangaId);
+      const progress = row.chapter_id == null ? null : toProgress(row);
       const numbered = numbers.filter((n) => n >= 0);
       // A chapter counts as read once you've moved past it: everything below the one you're on,
       // plus the one you're on if you finished it, and anything up to the furthest chapter you've finished
       // (on any source of the series), even if your saved place has been left behind it.
       const key = normalizeTitle(row.title as string);
-      const furthest = key ? (maxRead.get(key) ?? -Infinity) : -Infinity;
-      const placeRead = !!progress && this.readChapterIds(mangaId).includes(progress.chapterId);
+      const furthest = key ? ((id === undefined ? maxRead.get(key) : this.furthestRead(key)) ?? -Infinity) : -Infinity;
+      const placeRead = !!progress && row.place_read === 1;
       const lastDone = Math.max(
         furthest,
         progress
@@ -1513,13 +1598,9 @@ export class Store {
         openChapterId: progress && !placeRead && (progress.chapterNumber < 0 || progress.chapterNumber > furthest) ? progress.chapterId : null,
         readThrough: Number.isFinite(lastDone) ? Math.floor(lastDone + 1e-3) : null,
         unread: row.checked_at ? numbered.filter((n) => n > lastDone).length : null,
-        categories: this.seriesCategories(mangaId),
+        categories: shelves.get(mangaId) ?? [],
       };
     });
-    // Most recently read first; never-read series after those, newest addition first.
-    return items.sort((a, b) =>
-      (b.progress?.updatedAt ?? "").localeCompare(a.progress?.updatedAt ?? "") || b.addedAt.localeCompare(a.addedAt),
-    );
   }
 }
 

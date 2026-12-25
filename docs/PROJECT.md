@@ -124,6 +124,10 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 
 ### 3.2 Data model (SQLite tables in `store.ts`)
 
+The database runs in WAL mode with `synchronous = NORMAL` (Dec 25): a power cut can't damage it, but may lose the last
+moments of changes. Writes that belong together go through `store.transaction()`, which nested calls join and which must
+not contain anything asynchronous. Use `store.libraryItem(id)` for one series; `library()` reads them all.
+
 | Table | Holds |
 | --- | --- |
 | `library` | Library series: manga id, source, title, adult flag, genres, known chapter numbers, last check. |

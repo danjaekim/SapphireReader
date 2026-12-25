@@ -61,7 +61,7 @@ export async function checkLibrary(opts: {
     try {
       const numbers = await loadNumbers(item.mangaId);
       store.setChapterNumbers(item.mangaId, numbers);
-      const after = store.library(true).find((x) => x.mangaId === item.mangaId);
+      const after = store.libraryItem(item.mangaId);
       const wasCaughtUp = item.unread === 0 && item.latestNumber !== null;
       const isNew = item.unread !== null && item.latestNumber !== null && !!after && after.latestNumber !== null && after.latestNumber > item.latestNumber;
       // Highest chapter already announced from another source, so it isn't announced twice.
