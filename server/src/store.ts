@@ -40,6 +40,8 @@ export interface LibraryItem extends LibraryEntry {
   chapterCount: number;
   /** The furthest chapter number you've finished (any source), which can be ahead of your saved place. */
   readThrough: number | null;
+  /** The chapter you're partway through; null once you've finished it or read past it (the next unread one is up then). */
+  openChapterId: number | null;
   /** Chapters newer than the last one you finished; null if the chapter list hasn't been loaded yet. */
   unread: number | null;
   /** Library categories (shelves) this series is on. */
@@ -1489,10 +1491,11 @@ export class Store {
       // (on any source of the series), even if your saved place has been left behind it.
       const key = normalizeTitle(row.title as string);
       const furthest = key ? (maxRead.get(key) ?? -Infinity) : -Infinity;
+      const placeRead = !!progress && this.readChapterIds(mangaId).includes(progress.chapterId);
       const lastDone = Math.max(
         furthest,
         progress
-          ? this.readChapterIds(mangaId).includes(progress.chapterId)
+          ? placeRead
             ? progress.chapterNumber
             : progress.chapterNumber - 1e-6
           : -Infinity,
@@ -1507,6 +1510,7 @@ export class Store {
         progress,
         latestNumber: numbered.length ? Math.max(...numbered) : null,
         chapterCount: numbers.length,
+        openChapterId: progress && !placeRead && (progress.chapterNumber < 0 || progress.chapterNumber > furthest) ? progress.chapterId : null,
         readThrough: Number.isFinite(lastDone) ? Math.floor(lastDone + 1e-3) : null,
         unread: row.checked_at ? numbered.filter((n) => n > lastDone).length : null,
         categories: this.seriesCategories(mangaId),

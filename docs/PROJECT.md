@@ -183,7 +183,8 @@ Schema changes are made in the `Store` constructor with `CREATE TABLE IF NOT EXI
   opened at the top the first time and only resumed on the second open, because the slow live answer
   came after the pages).
 - **Library**: shelves as a tab row, sorts (recent, most unread, A–Z), unread counts, caught-up
-  states. Tapping a cover in Continue reading opens the reader at your place; in Everything else
+  states. Tapping a cover in Continue reading opens the reader at your place, or at the next unread chapter once you've
+  finished the one you were on (`openChapterId`, Dec 25; Library asks `GET /api/manga/:id/open` when tapped, Home gets it with `/api/home`); in Everything else
   (caught up or not started) it opens the series page (Dan, Dec 5). The card's "Ch. X of Y" and bar use
   `readThrough` (furthest finished chapter on any source) when it's ahead of the saved place.
 - **Discover / Discover (18+)**: For you, Popular, Latest, Top rated, Newest, A–Z, genre filters
@@ -725,7 +726,7 @@ Keep this list current: add items when they come up, remove them when done or dr
 - GHCR package visibility: if private, Watchtower needs `/root/.docker/config.json` mounted.
 
 **Approved Dec 25, being built** (numbers from the [improvement list](https://claude.ai/artifact/Y3GryaouDE79LzvLoLxEUU))
-- Bugs: next unread from Home and Library (1), lost progress saves (2), error screen (5), iPhone resume drift (7), Home
+- Bugs: lost progress saves (2), error screen (5), iPhone resume drift (7), Home
   titles and chapter numbers (8), silent failures (9).
 - Speed: small covers (3), faster check with progress (4), repeat Discover/Search (10), long chapter lists (11), database
   (12), empty For you (13), saving to the phone (14), Home and Updates rows (15).

@@ -783,6 +783,13 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
   async function withOpen<T extends { mangaId: number; title: string }>(rows: T[]): Promise<(T & { openChapterId: number | null })[]> {
     return Promise.all(rows.map(async (r) => ({ ...r, openChapterId: await nextUnreadId(r.mangaId, r.title) })));
   }
+  // Where "Continue reading" goes: the chapter you're partway through, else the next one you haven't read.
+  app.get<{ Params: { id: string } }>("/api/manga/:id/open", async (req, reply) => {
+    const id = Number(req.params.id);
+    const item = store.library(true).find((i) => i.mangaId === id);
+    if (!item) return reply.code(404).send({ error: "That series isn't in your library." });
+    return { chapterId: item.openChapterId ?? (await nextUnreadId(id, item.title)) };
+  });
   app.get("/api/updates", async (req) => ({
     items: shown(await withOpen(store.updateFeed({ includeAdult: gate.unlocked(req.headers.cookie) }))),
     lastCheckedAt: store.lastChecked(),
@@ -798,7 +805,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
       .slice(0, 12);
     return {
       libraryCount: library.length,
-      continueReading,
+      continueReading: await Promise.all(continueReading.map(async (i) => ({ ...i, openChapterId: i.openChapterId ?? (await nextUnreadId(i.mangaId, i.title)) }))),
       // Updates you've since read (on any source) are done with, so they don't sit on the home page.
       newChapters: shown(await withOpen(store.updateFeed({ includeAdult: unlocked, caughtUpOnly: true, limit: 8 }))),
       lastCheckedAt: store.lastChecked(),

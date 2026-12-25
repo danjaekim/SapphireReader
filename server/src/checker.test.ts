@@ -159,6 +159,10 @@ describe("home and updates api", () => {
     const home = (await app.inject({ url: "/api/home" })).json();
     expect(home.continueReading.map((i: { title: string }) => i.title).sort()).toEqual(["Behind", "Caught Up"]); // both now have unread chapters
     expect(home.newChapters.map((u: { title: string }) => u.title)).toEqual(["Caught Up"]);
+    // The half-read chapter reopens; once it's finished the next unread one is up (none known without an engine).
+    store.saveProgress(2, { chapterId: 22, chapterNumber: 2, chapterName: "2", pageIndex: 3, pageOffset: 0, finished: false });
+    const again = (await app.inject({ url: "/api/home" })).json();
+    expect(again.continueReading.find((i: { mangaId: number }) => i.mangaId === 2).openChapterId).toBe(22);
     expect(home.libraryCount).toBe(3);
     expect((await app.inject({ url: "/api/updates" })).json().items.length).toBe(2);
   });

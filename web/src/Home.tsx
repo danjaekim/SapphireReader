@@ -65,7 +65,7 @@ export function Home() {
               const pct = i.latestNumber ? Math.min(100, Math.round((Math.max(p.chapterNumber, 0) / i.latestNumber) * 100)) : 0;
               return (
                 <li key={i.mangaId} className="gridCard">
-                  <a href={readHref(i.mangaId, p.chapterId)} className="gridCover">
+                  <a href={i.openChapterId ? readHref(i.mangaId, i.openChapterId) : seriesHref(i.mangaId)} className="gridCover">
                     <img src={thumbnailUrl(i.mangaId)} alt="" loading="lazy" />
                     <span className="badge">{i.unread} unread</span>
                   </a>

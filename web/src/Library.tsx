@@ -1,10 +1,17 @@
 import { Loading } from "./Loading";
 import { tidyTitle } from "./titles";
-import { useEffect, useState } from "react";
-import { categories as loadCategories, createCategory, deleteCategory, library, refreshLibrary, renameCategory, thumbnailUrl, type Category, type LibraryItem } from "./api";
-import { readHref, seriesHref } from "./route";
+import { useEffect, useState, type MouseEvent } from "react";
+import { categories as loadCategories, createCategory, deleteCategory, library, openChapter, refreshLibrary, renameCategory, thumbnailUrl, type Category, type LibraryItem } from "./api";
+import { navigate, readHref, seriesHref } from "./route";
 import { chapterText } from "./util";
 import { bestRating, useRating } from "./shared";
+
+/** Finished the chapter you were on: ask for the next unread one when tapped, not for every card up front. */
+function openNext(e: MouseEvent, mangaId: number) {
+  if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  openChapter(mangaId).catch(() => null).then((id) => navigate(id ? readHref(mangaId, id) : seriesHref(mangaId)));
+}
 
 /** Cover tap: Continue reading cards jump to the reader; caught-up and not-started ones open the series page. */
 function Card({ item, resume = false }: { item: LibraryItem; resume?: boolean }) {
@@ -15,7 +22,11 @@ function Card({ item, resume = false }: { item: LibraryItem; resume?: boolean })
   const pct = p && item.latestNumber ? Math.min(100, Math.round((Math.max(at, 0) / item.latestNumber) * 100)) : 0;
   return (
     <li className="gridCard">
-      <a href={resume && p ? readHref(item.mangaId, p.chapterId) : seriesHref(item.mangaId)} className="gridCover">
+      <a
+        href={resume && item.openChapterId ? readHref(item.mangaId, item.openChapterId) : seriesHref(item.mangaId)}
+        onClick={resume && !item.openChapterId ? (e) => openNext(e, item.mangaId) : undefined}
+        className="gridCover"
+      >
         <img src={thumbnailUrl(item.mangaId)} alt="" loading="lazy" />
         {item.unread ? <span className="badge new">{item.unread} unread</span> : null}
         {rating && <span className="badge score" title={`${rating.source} rating`}>★ {rating.value.toFixed(1)}</span>}
