@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 /**
  * Whether the NAS can be reached. Any API call that fails to connect (or gets the service worker's
- * offline stand-in) marks the app offline; a light ping every 15 seconds, or the browser coming back
+ * offline stand-in, or a proxy's "nothing is running here") marks the app offline; a light ping every 15 seconds, or the browser coming back
  * online, finds the NAS again. While offline the app shows what's saved on this device, and reading
  * progress waits in a queue (see pending below) until the NAS is back.
  */
@@ -26,7 +26,7 @@ export function reportOffline(next: boolean): void {
 async function check(): Promise<void> {
   try {
     const r = await fetch("/api/health", { cache: "no-store" });
-    if (r.ok && !r.headers.get("x-sapphire-offline")) reportOffline(false);
+    if (r.ok && fromSapphire(r)) reportOffline(false);
   } catch {
     // Still offline.
   }
@@ -63,11 +63,11 @@ export async function apiFetch(url: string, init?: RequestInit): Promise<Respons
     reportOffline(true);
     throw new Error("You're offline.");
   }
-  reportOffline(res.headers.get("x-sapphire-offline") === "1");
+  reportOffline(res.headers.get("x-sapphire-offline") === "1" || proxyDown(res));
   return res;
 }
 
-// ---- Reading progress made while offline, sent when the NAS is back. ----
+// ---- Reading progress that hasn't reached the NAS: made while offline, or a save that failed. ----
 
 const QUEUE = "sapphire.pending";
 const READ_HERE = "sapphire.readHere";
@@ -102,13 +102,6 @@ export function queueProgress(mangaId: number, body: PendingProgress["body"], de
   if (body.finished) markReadHere(body.chapterId);
 }
 
-/** A newer save made online replaces any queued place for that series (finished chapters still go). */
-export function supersede(mangaId: number): void {
-  const q = load<PendingProgress[]>(QUEUE, []);
-  const kept = q.filter((p) => p.mangaId !== mangaId || p.body.finished);
-  if (kept.length !== q.length) store(QUEUE, kept);
-}
-
 export function markReadHere(chapterId: number): void {
   const ids = load<number[]>(READ_HERE, []);
   if (!ids.includes(chapterId)) store(READ_HERE, [...ids, chapterId].slice(-3000));
@@ -124,29 +117,94 @@ export function pendingPlace(mangaId: number): PendingProgress["body"] | null {
 export const readHere = (): Set<number> => new Set(load<number[]>(READ_HERE, []));
 export const pendingCount = (): number => load<PendingProgress[]>(QUEUE, []).length;
 
+/** Whether Sapphire itself answered. A proxy in front of it (Tailscale) has its own error pages while the app restarts. */
+const fromSapphire = (res: Response) => res.headers.get("x-sapphire-offline") !== "1" && (res.headers.get("content-type") ?? "").includes("json");
+/** A proxy saying the app behind it is down. */
+const proxyDown = (res: Response) => res.status >= 502 && res.status <= 504 && !fromSapphire(res);
+
+/** sent; refused for good (a save that can never work); or worth trying again. "down" also means nothing else would get through. */
+type Sent = "sent" | "refused" | "later" | "down";
+async function put(p: PendingProgress, keepalive = false): Promise<Sent> {
+  const res = await fetch(`/api/progress/${p.mangaId}`, {
+    method: "PUT",
+    keepalive,
+    headers: { "content-type": "application/json", ...(p.device ? { "x-sapphire-device": p.device } : {}) },
+    body: JSON.stringify(p.body),
+  }).catch(() => null);
+  if (!res || !fromSapphire(res)) return "down";
+  if (res.ok) return "sent";
+  return res.status < 500 && res.status !== 408 && res.status !== 429 ? "refused" : "later";
+}
+
+const FIRST_RETRY_MS = 5_000;
+const LAST_RETRY_MS = 5 * 60_000;
+let retryMs = FIRST_RETRY_MS;
+let retry: ReturnType<typeof setTimeout> | undefined;
+/** Tries the queue again in a while, waiting longer each time. While offline, the ping does this instead. */
+function retryLater() {
+  if (retry !== undefined || offline) return;
+  retry = setTimeout(() => {
+    retry = undefined;
+    void flushPending();
+  }, retryMs);
+  retryMs = Math.min(retryMs * 2, LAST_RETRY_MS);
+}
+
 let flushing = false;
-/** Sends the queued saves in order; stops at the first failure and tries again next time. */
+/** Sends the queued saves, each series' in order. Whatever doesn't arrive stays queued for the next try. */
 export async function flushPending(): Promise<number> {
   if (flushing) return 0;
   flushing = true;
   let sent = 0;
+  // Series whose save the server couldn't take just now: their later saves wait too, so the order holds.
+  const waiting = new Set<number>();
   try {
     for (;;) {
-      const q = load<PendingProgress[]>(QUEUE, []);
-      if (q.length === 0) break;
-      const p = q[0];
-      const res = await fetch(`/api/progress/${p.mangaId}`, {
-        method: "PUT",
-        headers: { "content-type": "application/json", ...(p.device ? { "x-sapphire-device": p.device } : {}) },
-        body: JSON.stringify(p.body),
-      }).catch(() => null);
-      if (!res || res.headers.get("x-sapphire-offline") === "1") break;
-      // A save the server refuses (a series it no longer knows) is dropped rather than retried forever.
-      store(QUEUE, load<PendingProgress[]>(QUEUE, []).slice(1));
+      const p = load<PendingProgress[]>(QUEUE, []).find((x) => !waiting.has(x.mangaId));
+      if (!p) break;
+      const result = await put(p);
+      if (result === "down") break;
+      if (result === "later") {
+        waiting.add(p.mangaId);
+        continue;
+      }
+      // The queue may have changed while this was on its way.
+      const same = JSON.stringify(p);
+      store(QUEUE, load<PendingProgress[]>(QUEUE, []).filter((x) => JSON.stringify(x) !== same));
       sent++;
     }
   } finally {
     flushing = false;
   }
+  if (pendingCount() > 0) retryLater();
+  else retryMs = FIRST_RETRY_MS;
   return sent;
 }
+
+const newest = new Map<number, PendingProgress>();
+/**
+ * Saves your place. It goes straight to the NAS when it can; otherwise it waits in the queue, behind any saves of the
+ * same series already there. False when the server refused it for good.
+ */
+export async function sendProgress(mangaId: number, body: PendingProgress["body"], device: string, keepalive = false): Promise<boolean> {
+  const mine: PendingProgress = { mangaId, body, device };
+  newest.set(mangaId, mine);
+  const queued = load<PendingProgress[]>(QUEUE, []).some((p) => p.mangaId === mangaId);
+  if (offline || queued) {
+    queueProgress(mangaId, body, device);
+    if (!offline) void flushPending();
+    return true;
+  }
+  const result = await put(mine, keepalive);
+  if (result === "sent" || result === "refused") return result === "sent";
+  const later = newest.get(mangaId)!;
+  // You've moved on since: an old place no longer matters, but a finished chapter does (then your newer place again, on top).
+  if (later === mine || body.finished) queueProgress(mangaId, body, device);
+  if (later !== mine && body.finished) queueProgress(mangaId, later.body, later.device);
+  if (result === "down") reportOffline(true);
+  retryLater();
+  return true;
+}
+
+// Saves left over from last time (the app was closed before they could go).
+if (typeof window !== "undefined" && pendingCount() > 0) retryLater();

@@ -572,7 +572,8 @@ offline chapters use Cache Storage and the service worker, and only work over ht
   memory only) runs from the queue leaving empty until it's empty again. While locked, 18+ chapters aren't counted or named in it at all.
 
 **Offline mode on phones** (Dan, Nov 23, all four parts):
-- *Detection* (`connection.ts`): every API call goes through `apiFetch`; a failed connection, or a response
+- *Detection* (`connection.ts`): every API call goes through `apiFetch`; a failed connection, a proxy's own 502-504 page
+  (Tailscale while the app restarts; Sapphire's own errors are JSON), or a response
   the service worker answered from its cache (it adds `x-sapphire-offline: 1`), marks the app offline.
   `/api/health` is pinged every 15 s while offline (and on the browser's `online` event or the app
   becoming visible) to come back.
@@ -601,11 +602,14 @@ offline chapters use Cache Storage and the service worker, and only work over ht
   saves from before offline mode are back-filled with the 18+ flag and chapter number when online.
 - *Progress while offline*: `saveProgress` queues saves in localStorage (`sapphire.pending`: the latest
   place per series plus every finished chapter, each once) and remembers finished chapters locally
-  (`sapphire.readHere`). The queue is sent in order when the NAS is back; a newer online save for a series
-  drops its queued place first. Offline progress can overwrite a place set later on another device.
+  (`sapphire.readHere`). The queue is sent when the NAS is back, each series' saves in order;
+  a newer save for a series with something queued joins the queue behind it. Offline progress can overwrite a place set later on another device.
   Until the queue is sent, `series()` / `seriesSaved()` put the newest queued place (`pendingPlace`) over the
   answer's `progress` (often the service worker's older copy), so reopening a chapter offline resumes where
   you stopped (Dec 18; before this it went back to the place from the last online visit).
+- *Saves that fail while online* (Dec 25) use the same queue: no connection, a proxy error, 5xx, 408 or 429 keep the
+  save and retry after 5 s, doubling up to 5 minutes (and when the app next opens). Only Sapphire's own 4xx answer
+  drops one. Before this, any answer at all emptied the queue, so a restart behind Tailscale lost progress.
 - *Saving many*: series page "📱 Save next 5 to phone" (unread from your place on) and "Save to phone" for
   ticked chapters (`saveManyOffline`); rows show 📱 when saved here.
 - *Tidy*: moving forward from a finished chapter removes its copy on this device (toggle on Downloads ›
@@ -704,7 +708,8 @@ the first fallback only gets the banner once the previous version has this code.
 
 ## 6. Testing and running
 
-- `cd server && npm ci && npx vitest run`: all server tests (and `titles.ts`, shared with the web app).
+- `cd server && npm ci && npx vitest run`: all server tests, plus web code that needs no browser
+  (`npm ci` in `web/` first).
 - `cd web && npx tsc --noEmit -p .`: type check the web app.
 - `cd e2e && npm ci && npm test`: opens the main screens in a real browser at phone and desktop size (build `web/`
   first). `e2e/app.mjs` starts a fake engine (`engine.mjs`) and the real server on free ports with a new seeded database
@@ -726,7 +731,7 @@ Keep this list current: add items when they come up, remove them when done or dr
 - GHCR package visibility: if private, Watchtower needs `/root/.docker/config.json` mounted.
 
 **Approved Dec 25, being built** (numbers from the [improvement list](https://claude.ai/artifact/Y3GryaouDE79LzvLoLxEUU))
-- Bugs: lost progress saves (2), error screen (5), iPhone resume drift (7), Home
+- Bugs: error screen (5), iPhone resume drift (7), Home
   titles and chapter numbers (8), silent failures (9).
 - Speed: small covers (3), faster check with progress (4), repeat Discover/Search (10), long chapter lists (11), database
   (12), empty For you (13), saving to the phone (14), Home and Updates rows (15).

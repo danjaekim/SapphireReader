@@ -19,3 +19,21 @@ for (const name of ["home", "library"]) {
     await expect(page).toHaveURL(new RegExp(`#/read/1003/${half.chapterId}$`));
   });
 }
+
+test("Progress read while the server restarts isn't lost", async ({ page, request }) => {
+  let down = true;
+  await page.route("**/api/progress/**", (r) => (down ? r.fulfill({ status: 502, contentType: "text/plain", body: "bad gateway" }) : r.continue()));
+  await page.route("**/api/health", (r) => (down ? r.fulfill({ status: 502, contentType: "text/plain", body: "bad gateway" }) : r.continue()));
+  const id = chapterId(1014, 1);
+  await page.goto(`/#/read/1014/${id}`);
+  await expect(page.locator(".strip img").first()).not.toHaveClass(/pending/);
+  const waiting = () => page.evaluate(() => JSON.parse(localStorage.getItem("sapphire.pending") ?? "[]").filter((p) => p.body.finished).length);
+  await expect(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    expect(await waiting()).toBe(1);
+  }).toPass();
+  down = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(async () => (await (await request.get("/api/manga/1014/saved")).json()).readChapterIds).toContain(id);
+  await expect.poll(waiting).toBe(0);
+});

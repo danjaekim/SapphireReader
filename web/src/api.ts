@@ -1,5 +1,5 @@
 import type { PageProgress } from "./progress";
-import { apiFetch, isOffline, pendingPlace, queueProgress, supersede } from "./connection";
+import { apiFetch, pendingPlace, sendProgress } from "./connection";
 export interface SourceHit {
   mangaId: number;
   sourceId: string;
@@ -234,19 +234,8 @@ export interface ProgressInput {
   pageOffset: number;
   finished?: boolean;
 }
-/** Saves your place; while the NAS can't be reached, it waits on this device and is sent when it's back. */
-export const saveProgress = (id: number, p: ProgressInput, keepalive = false) => {
-  if (isOffline()) {
-    queueProgress(id, p, deviceId());
-    return Promise.resolve({ ok: true, queued: true });
-  }
-  supersede(id);
-  return send("PUT", `/api/progress/${id}`, p, keepalive).catch((e: unknown) => {
-    if (!isOffline()) throw e;
-    queueProgress(id, p, deviceId());
-    return { ok: true, queued: true };
-  });
-};
+/** Saves your place; one that can't reach the NAS waits on this device and is sent later. */
+export const saveProgress = (id: number, p: ProgressInput, keepalive = false) => sendProgress(id, p, deviceId(), keepalive);
 
 export const markChapters = (mangaId: number, chapterIds: number[], read: boolean) =>
   send("POST", `/api/manga/${mangaId}/read`, { chapterIds, read }) as Promise<{ readChapterIds: number[]; progress: Progress | null }>;
