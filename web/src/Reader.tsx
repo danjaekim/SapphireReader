@@ -1,6 +1,6 @@
 import { Loading } from "./Loading";
 import { tidyTitle } from "./titles";
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type TouchEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type TouchEvent } from "react";
 import { chapterPages, saveProgress, series, seriesSaved, setLiked, setReaderPrefs, type PrefsScope, type ReaderPrefs, type SeriesData } from "./api";
 import { DownloadButton } from "./SeriesPage";
 import { applyCopies } from "./copies";
@@ -11,6 +11,8 @@ import { OfflineButton, autoRemoveOn, removeOffline, useOfflineChapters } from "
 import { useOffline } from "./connection";
 import { forgetForYou } from "./Discover";
 import { chapterName, onlyNumber } from "./util";
+import { DIMS, loadSettings, saveSettings, SPEEDS, WIDTHS, type ReaderSettings } from "./readerSettings";
+import { useAutoScroll } from "./autoScroll";
 
 const chapterText = (c: { chapterNumber: number; name: string }) =>
   c.chapterNumber >= 0 ? `Chapter ${Number.isInteger(c.chapterNumber) ? c.chapterNumber : c.chapterNumber.toFixed(1)}` : c.name;
@@ -41,6 +43,8 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
   const [loadedPages, setLoadedPages] = useState<Record<number, boolean>>({});
   const [prefs, setPrefs] = useState<ReaderPrefs>({ mode: "scroll", direction: "ltr" });
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [look, setLook] = useState<ReaderSettings>(loadSettings);
+  const [playing, setPlaying] = useAutoScroll(look.speed);
   // Paged mode: one step past the last page shows the end-of-chapter screen.
   const [atEnd, setAtEnd] = useState(false);
 
@@ -76,6 +80,7 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
     setCurrent(0);
     setAtEnd(false);
     setChrome(false);
+    setPlaying(false);
     window.scrollTo(0, 0);
     let stale = false;
     chapterPages(mangaId, chapterId).then(
@@ -348,9 +353,33 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
     if (paged && pages) pages.slice(current + 1, current + 3).forEach((src) => (new Image().src = src));
   }, [paged, pages, current]);
 
+  // Another page width changes every page's height: stay on the same spot.
+  const spot = useRef<{ pageIndex: number; pageOffset: number } | null>(null);
+  function changeLook(change: Partial<ReaderSettings>) {
+    if (change.width !== undefined && pages && !paged && restored.current) spot.current = scrollPosition();
+    const v = { ...look, ...change };
+    setLook(v);
+    saveSettings(v);
+  }
+  useLayoutEffect(() => {
+    const at = spot.current;
+    spot.current = null;
+    const el = at && stripRef.current?.children[at.pageIndex];
+    if (!at || !el) return;
+    const box = el.getBoundingClientRect();
+    window.scrollTo(0, window.scrollY + box.top + box.height * at.pageOffset);
+  }, [look.width]);
+
+  function play() {
+    setSettingsOpen(false);
+    setChrome(false);
+    setPlaying(true);
+  }
+
   async function changePrefs(p: ReaderPrefs, scope: PrefsScope = "series") {
     setPrefs(p);
     setAtEnd(false);
+    setPlaying(false);
     if (p.mode === "paged") setCurrent((c) => c);
     await setReaderPrefs(mangaId, p, scope).catch(() => {});
   }
@@ -422,7 +451,8 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
     );
   }
   return (
-    <section className={`reader ${paged ? "paged" : ""}`} onClick={onTap} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+    <section className={`reader ${paged ? "paged" : ""}`} style={{ "--reader-width": `${look.width}px` } as CSSProperties} onClick={onTap} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      {look.dim > 0 && <div className="readerDim" style={{ opacity: look.dim / 100 }} aria-hidden="true" />}
       <header className={`readerBar readerTop ${chrome ? "show" : ""}`}>
         <a className="iconBtn" href={seriesHref(mangaId)} aria-label="Back to the series" onClick={(e) => { e.preventDefault(); backTo(seriesHref(mangaId)); }}>←</a>
         <div className="readerHeading">
@@ -436,8 +466,8 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
         <div className="readerActions">
           {data && chapter && <DownloadButton state={states[chapter.id]} onDownload={() => download(data.manga, [chapter])} />}
           {chapter && pages && <OfflineButton mangaId={mangaId} chapterId={chapter.id} pages={pages} compact />}
-          <button type="button" className="iconBtn" aria-label="Reading settings" onClick={() => setSettingsOpen(true)}>⚙</button>
-          <button type="button" className="iconBtn" aria-label="Open menu" onClick={onMenu}>
+          <button type="button" className="iconBtn" aria-label="Reading settings" onClick={() => { setPlaying(false); setSettingsOpen(true); }}>⚙</button>
+          <button type="button" className="iconBtn" aria-label="Open menu" onClick={() => { setPlaying(false); onMenu(); }}>
             <span className="burger" aria-hidden="true"><i /><i /><i /></span>
           </button>
         </div>
@@ -502,6 +532,11 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
             </select>
           )}
           <button type="button" className="iconBtn" disabled={!next} onClick={() => go(next)} aria-label="Next chapter">⏭</button>
+          {!paged && pages && (
+            <button type="button" className="iconBtn" onClick={() => (playing ? setPlaying(false) : play())} aria-label={playing ? "Pause auto-scroll" : "Start auto-scroll"}>
+              <svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true">{playing ? <path d="M4 3h3v10H4zM9 3h3v10H9z" /> : <path d="M4 2.5v11l9.5-5.5z" />}</svg>
+            </button>
+          )}
         </div>
         )}
       </footer>
@@ -539,11 +574,38 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
               <button type="button" className="button secondary" onClick={() => { void changePrefs(prefs, "all"); setSettingsOpen(false); }}>
                 Use for all series
               </button>
+            </div>
+            <h3>On this device</h3>
+            <div className="readerLook">
+              {!paged && (
+                <LookSlider className="lookWidth" label="Page width" value={look.width} range={WIDTHS} text={`${look.width} px`} onChange={(width) => changeLook({ width })} />
+              )}
+              <LookSlider label="Brightness" value={100 - look.dim} range={{ min: 100 - DIMS.max, max: 100, step: DIMS.step }} text={`${100 - look.dim}%`} onChange={(v) => changeLook({ dim: 100 - v })} />
+              {!paged && <LookSlider label="Auto-scroll speed" value={look.speed} range={SPEEDS} text={`${look.speed} of ${SPEEDS.max}`} onChange={(speed) => changeLook({ speed })} />}
+              {!paged && pages && (
+                <div className="lookPlay">
+                  <button type="button" className="button small secondary" onClick={play}>Start auto-scroll</button>
+                  <span className="muted small">Tap or scroll to pause.</span>
+                </div>
+              )}
+            </div>
+            <div className="sheetActions">
               <button type="button" className="button" onClick={() => setSettingsOpen(false)}>Done</button>
             </div>
           </div>
         </div>
       )}
     </section>
+  );
+}
+
+/** One slider in the reading settings, with its value beside the name. */
+function LookSlider({ label, value, range, text, onChange, className = "" }: { label: string; value: number; range: { min: number; max: number; step: number }; text: string; onChange: (v: number) => void; className?: string }) {
+  return (
+    <label className={`lookSlider ${className}`}>
+      <span>{label}</span>
+      <span className="muted small">{text}</span>
+      <input type="range" {...range} value={value} aria-valuetext={text} onChange={(e) => onChange(Number(e.target.value))} />
+    </label>
   );
 }

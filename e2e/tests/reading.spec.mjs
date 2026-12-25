@@ -94,3 +94,69 @@ test.describe("A series with 1,200 chapters", () => {
     expect(at).toBeGreaterThan(42);
   });
 });
+
+test.describe("Reader settings on this device", () => {
+  const open = async (page, manga, n = 1) => {
+    await page.goto(`/#/read/${manga}/${chapterId(manga, n)}`);
+    await expect(page.locator(".strip img").first()).not.toHaveClass(/pending/);
+  };
+  /** Clicks where you are; clicking an element by position would scroll to its top first. */
+  const showBars = (page) => page.mouse.click(page.viewportSize().width / 2, 300);
+  const setSlider = (page, name, value) => page.getByLabel(name).evaluate((el, v) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, String(v));
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }, value);
+  const y = (page) => page.evaluate(() => window.scrollY);
+
+  test("brightness and page width are remembered", async ({ page, isMobile }) => {
+    await open(page, 1016);
+    await showBars(page);
+    await page.getByRole("button", { name: "Reading settings" }).click();
+    await setSlider(page, "Brightness", 60);
+    await expect(page.locator(".readerDim")).toHaveCSS("opacity", "0.4");
+    if (!isMobile) {
+      await setSlider(page, "Page width", 500);
+      await expect.poll(() => page.locator(".strip").evaluate((el) => el.clientWidth)).toBe(500);
+    } else await expect(page.getByLabel("Page width")).toBeHidden();
+    await page.reload();
+    await expect(page.locator(".readerDim")).toHaveCSS("opacity", "0.4");
+    if (!isMobile) expect(await page.locator(".strip").evaluate((el) => el.clientWidth)).toBe(500);
+  });
+
+  test("changing the width keeps your place", async ({ page, isMobile }) => {
+    test.skip(isMobile, "phones have no width setting");
+    await open(page, 1017);
+    const place = () => page.evaluate(() => [...document.querySelectorAll(".strip img")].map((x) => x.getBoundingClientRect()).findIndex((r) => r.top <= 1 && r.bottom > 1));
+    await page.evaluate(() => document.querySelectorAll(".strip img").forEach((i) => (i.loading = "eager")));
+    await expect(page.locator(".strip img.pending")).toHaveCount(0);
+    await page.evaluate(() => window.scrollTo(0, window.scrollY + document.querySelectorAll(".strip img")[4].getBoundingClientRect().top + 200));
+    expect(await place()).toBe(4);
+    await showBars(page);
+    await page.getByRole("button", { name: "Reading settings" }).click();
+    await setSlider(page, "Page width", 1200);
+    await expect.poll(() => page.locator(".strip").evaluate((el) => el.clientWidth)).toBe(1200);
+    expect(await place()).toBe(4);
+  });
+
+  test("auto-scroll runs, pauses when you touch the page, and stops at the end", async ({ page, isMobile }) => {
+    await open(page, 1018);
+    await showBars(page);
+    await page.getByRole("button", { name: "Reading settings" }).click();
+    await setSlider(page, "Auto-scroll speed", 10);
+    await page.getByRole("button", { name: "Start auto-scroll" }).last().click();
+    await expect.poll(() => y(page)).toBeGreaterThan(200);
+    if (isMobile) await page.touchscreen.tap(100, 300);
+    else await page.mouse.wheel(0, 1);
+    await page.waitForTimeout(200);
+    const stopped = await y(page);
+    await page.waitForTimeout(400);
+    expect(await y(page)).toBe(stopped);
+
+    if (!isMobile) await showBars(page);
+    await page.getByRole("button", { name: "Start auto-scroll" }).click();
+    await expect(page.getByRole("button", { name: "Pause auto-scroll" })).toBeAttached();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(page.locator('button[aria-label="Start auto-scroll"]')).toBeAttached({ timeout: 15_000 });
+    await expect(page.locator(".readerEnd")).toBeInViewport();
+  });
+});

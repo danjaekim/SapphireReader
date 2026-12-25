@@ -196,6 +196,11 @@ Schema changes are made in the `Store` constructor with `CREATE TABLE IF NOT EXI
   opened at the top the first time and only resumed on the second open, because the slow live answer
   came after the pages). It then stays on that place while the pages above it load and change height, until you
   scroll (`keepPlace`, Dec 25: Safari before iOS 27 has no scroll anchoring and drifted to another page).
+  ⚙ also has settings kept on the device (`readerSettings.ts`, localStorage `sapphire.reader`;
+  Dec 25): page width in scroll mode (400 to 1600 px, hidden on phones), brightness (a black layer over the pages, down to
+  20%) and auto-scroll speed. Auto-scroll (`useAutoScroll` in `autoScroll.ts`; ▶ in the bottom bar or in ⚙, scroll mode
+  only) starts only when pressed; a touch, wheel, click, scroll key, menu or leaving the app pauses it. It waits for pages still
+  loading, stops at the bottom, and keeps the screen awake where the browser allows (https only).
 - **Library**: shelves as a tab row, sorts (recently read, recently updated = when a check last found a chapter,
   most unread, A–Z), unread counts, caught-up states. Filters (Dec 25; `libraryFilter.ts`, `LibraryFilters.tsx`) by
   tag (all picked), source (any picked) and reading state (Unread, which includes series not started; Not started;
