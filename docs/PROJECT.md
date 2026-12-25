@@ -318,7 +318,8 @@ solver answers without a `cf_clearance` cookie. The stable engine (v2.4.2366, wh
 every 403 or 503 from a site behind Cloudflare to the solver, below the extension's own handling, so a refusal by the site
 itself looks the same and the extension never sees it. Updating the extension to 1.6.45 didn't help. Suwayomi issue 2260 is
 the same error on MangaFire, caused by its own captcha (`captcha_required`) and cleared by solving it in the engine's
-WebView (`http://<NAS>:4567/webview`), so that's the first thing to try. The engine fix (checking `cf-mitigated`, PR 2599) is only
+WebView (`http://<NAS>:4567/webview`), but Dan ruled out
+solving puzzles by hand (Dec 25). The engine fix (checking `cf-mitigated`, PR 2599) is only
 in preview builds from v2.4.2524 on; those also carry a one-way database change (user accounts), so don't switch without
 backing up `data/engine`. The page says "The site refused the request" rather than blaming Cloudflare. The solver (Byparr)
 isn't covered by either Watchtower, so it only updates when its image is pulled by hand.
@@ -706,6 +707,8 @@ Keep this list current: add items when they come up, remove them when done or dr
 - GHCR package visibility: if private, Watchtower needs `/root/.docker/config.json` mounted.
 
 **Deferred by Dan (revisit later)**
+- MangaFire refusing requests (§5.3): Dan won't solve puzzles by hand, and is fine waiting for the next stable engine
+  release or dropping the source (Dec 25). Try it again after that release.
 - Alert quiet hours / daily digest.
 - MyAnimeList and MangaUpdates trackers (AniList is done).
 - Exclude-per-tag and All/Any genre matching in filters.
@@ -717,7 +720,6 @@ Keep this list current: add items when they come up, remove them when done or dr
 - For you deep rows and AniList "also liked" rows on real sources.
 - Reader resuming on first open and offline (Dec 18): checked in Playwright with a slow fake series answer,
   not yet on Dan's phone.
-- MangaFire refusing requests (Dec 25): waiting on Dan trying the engine's WebView (§5.3).
 - Reading matched to new chapter ids, and opening a chapter from another NAS copy while MangaFire is out of
   reach (Dec 25): checked against a fake engine and in Playwright, not yet on Dan's NAS.
 - Page retry with refreshed links (Dec 23): tested against a fake engine; that expired links are what failed on
