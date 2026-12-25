@@ -8,6 +8,7 @@ import { AnswerCache } from "./answers.js";
 import type { Config } from "./config.js";
 import { Downloader } from "./downloader.js";
 import type { MangaBaka } from "./mangabaka.js";
+import { loggerOptions } from "./logging.js";
 import { createNotifier } from "./notify.js";
 import { Passkeys } from "./passkeys.js";
 import { onSeriesTags, setAdultOverrides, type Scope, type SourceReport } from "./search.js";
@@ -48,7 +49,7 @@ export interface AppOptions {
 }
 
 export async function buildApp(config: Config, options: AppOptions = {}): Promise<FastifyInstance> {
-  const app = Fastify({ logger: true, maxParamLength: 1000 });
+  const app = Fastify({ logger: loggerOptions(config.logLevel), maxParamLength: 1000 });
   // Smaller API and app downloads, which matters most on a phone over Tailscale. Images are left alone.
   await app.register(fastifyCompress, { global: true, threshold: 1024, encodings: ["br", "gzip"] });
   const { fetchImpl } = options;

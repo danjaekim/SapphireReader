@@ -1334,6 +1334,11 @@ export class Store {
     this.db.prepare("DELETE FROM settings WHERE key = ?").run(key);
   }
 
+  /** Every setting whose key starts with this prefix, taken literally (a LIKE would treat _ as "any letter"). */
+  settingsLike(prefix: string): { key: string; value: string }[] {
+    return this.db.prepare("SELECT key, value FROM settings WHERE substr(key, 1, ?) = ?").all(prefix.length, prefix) as { key: string; value: string }[];
+  }
+
   /** Removes every setting whose key starts with this prefix. */
   deleteSettingsLike(prefix: string): void {
     this.db.prepare("DELETE FROM settings WHERE substr(key, 1, ?) = ?").run(prefix.length, prefix);

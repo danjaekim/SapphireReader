@@ -41,7 +41,12 @@ Environment variables are documented in [`server/src/config.ts`](../server/src/c
 compose file: `ENGINE_URL/USER/PASSWORD`, `NTFY_URL/TOPIC/USER/PASSWORD`, `PUBLIC_URL` (where taps
 on alerts go; should be the Tailscale https address), `CHECK_INTERVAL_HOURS` (6), `UPDATE_URL/TOKEN`
 (Watchtower), `ENGINE_UPDATE_URL/TOKEN` (engine Watchtower), `UPDATE_REPO`, `UPDATE_GITHUB_TOKEN`,
-`UPDATE_IMAGE`.
+`UPDATE_IMAGE`, `LOG_LEVEL`.
+
+Logs (Dec 25): the app writes only warnings and errors, plus one line at each start; `LOG_LEVEL=info` logs every request
+while looking into something. A request's query string (search words, titles) is never written (`logging.ts`). The compose
+file caps every container's log at three files of 10 MB; that reaches the NAS only when its own copy of the compose file
+is edited.
 
 ## 3. Architecture
 
@@ -76,6 +81,8 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | File | What it does |
 | --- | --- |
 | `index.ts` | Starts the app; schedules the library check and daily backups. |
+| `logging.ts` | Log level (`LOG_LEVEL`) and keeping query strings out of the log. |
+| `cachecleanup.ts` | Removes expired `mb_tag.*`, `mb_tagpage.*` and `mu_recs.*` settings rows, at start and daily. |
 | `schedule.ts` | The library check's timer (every `CHECK_INTERVAL_HOURS`, 0 = off), with or without ntfy. |
 | `app.ts` | `buildApp`: makes the shared pieces (database, locks, downloader), the 18+ hook and list-cache hook, then adds each `routes/` file and the web app. Exports `buildApp`, `AppOptions` and `VERSION`. |
 | `routes/context.ts` | `AppContext`: what the routes files share. Each `xRoutes(ctx)` adds its routes and returns what others call as `ctx.x.name(...)`; use those inside handlers, not while a file is being set up. Also `pageOf`, `shown`, `LockedError`, `VERSION`. |
@@ -161,7 +168,7 @@ not contain anything asynchronous. Use `store.libraryItem(id)` for one series; `
 | `downloads` | NAS downloads and their status. |
 | `categories`, `library_categories` | Library shelves. |
 | `switch_offers` | "Move to X?" offers (kind `ahead` / `other-version` / `back`, `to_version`), dismissals. |
-| `settings` | Key/value settings: `automation`, `hidden_tags`, `favorite_tags`, `favorite_tags.adult`, `adult_pin`, `adult_sessions`, `source_adult`, `source_nocheck`, `anilist_token`/`anilist_user`, per-device and per-series reader prefs, `autoswitch.checked.<id>`. |
+| `settings` | Key/value settings: `automation`, `hidden_tags`, `favorite_tags`, `favorite_tags.adult`, `adult_pin`, `adult_sessions`, `source_adult`, `source_nocheck`, `anilist_token`/`anilist_user`, week-long caches `mb_tag.*` / `mb_tagpage.*` / `mu_recs.*` (expired ones removed at start and daily), per-device and per-series reader prefs, `autoswitch.checked.<id>`. |
 | `series_meta` | Title/source/adult of every series opened (History). |
 | `series_tags` | Tags seen per listing (tag statistics, Similar, For you, hidden tags). |
 | `series_adult`, `adult_override` | Adult classification of mixed-source series; per-title manual marks (1 = 18+, 0 = not 18+). |
@@ -860,8 +867,7 @@ Keep this list current: add items when they come up, remove them when done or dr
 - GHCR package visibility: if private, Watchtower needs `/root/.docker/config.json` mounted.
 
 **Approved Dec 25, being built** (numbers from the [improvement list](https://claude.ai/artifact/Y3GryaouDE79LzvLoLxEUU))
-- Polish: Updates count (20), shelf delete (21), phone storage (22), Updates rows (23), icons (24), pop-up keyboard use (25).
-- Upkeep: checks without alerts (27), logs and old cached data (29), splitting `SeriesPage.tsx` (31, last).
+- Upkeep: splitting `SeriesPage.tsx` (31, last).
 
 **Deferred by Dan (revisit later)**
 - MangaFire refusing requests (§5.3): Dan won't solve puzzles by hand, and is fine waiting for the next stable engine

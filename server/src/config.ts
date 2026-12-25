@@ -1,3 +1,5 @@
+import { logLevel } from "./logging.js";
+
 export interface Config {
   port: number;
   host: string;
@@ -16,6 +18,8 @@ export interface Config {
   /** How Sapphire is reached from your phone, so tapping an alert opens the series. */
   publicUrl: string;
   checkIntervalHours: number;
+  /** LOG_LEVEL: "warn" unless set; "info" logs every request (never its query string). */
+  logLevel: string;
   /** Watchtower's address and token, so the app can ask for an update. Empty turns the button off. */
   updateUrl: string;
   updateToken: string;
@@ -46,6 +50,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     ntfyPassword: env.NTFY_PASSWORD ?? "",
     publicUrl: (env.PUBLIC_URL ?? "").replace(/\/+$/, ""),
     checkIntervalHours: Number(env.CHECK_INTERVAL_HOURS ?? 6),
+    logLevel: logLevel(env.LOG_LEVEL),
     updateUrl: (env.UPDATE_URL ?? "").replace(/\/+$/, ""),
     updateToken: env.UPDATE_TOKEN ?? "",
     engineUpdateUrl: (env.ENGINE_UPDATE_URL ?? "").replace(/\/+$/, ""),

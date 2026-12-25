@@ -13,11 +13,19 @@
 
 name: sapphire
 
+# Every container's log is capped at three files of 10 MB, so logs can't fill the drive.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   engine:
     image: ghcr.io/suwayomi/suwayomi-server:stable
     container_name: sapphire-engine
     restart: unless-stopped
+    logging: *logging
     labels:
       # Only the engine's own Watchtower (watchtower-engine, below) may update it, and only when you press the button.
       - com.centurylinklabs.watchtower.enable=true
@@ -47,6 +55,7 @@ services:
     image: ghcr.io/danjaekim/sapphire:latest
     container_name: sapphire-app
     restart: unless-stopped
+    logging: *logging
     labels:
       # Watchtower only touches containers with this label, and each Watchtower only the ones in its scope.
       - com.centurylinklabs.watchtower.enable=true
@@ -59,6 +68,8 @@ services:
       - ENGINE_USER=sapphire
       # Same password as the engine's AUTH_PASSWORD above.
       - ENGINE_PASSWORD=CHANGE_ME
+      # Only warnings and errors are logged. Set to info to log every request while looking into a problem.
+      # - LOG_LEVEL=info
       # New-chapter alerts. Sapphire checks your library every 6 hours and posts to ntfy
       # when a series you're caught up on gets a new chapter.
       - NTFY_URL=http://ntfy:80
@@ -96,6 +107,7 @@ services:
     image: ghcr.io/thephaseless/byparr:latest
     container_name: sapphire-flaresolverr
     restart: unless-stopped
+    logging: *logging
     environment:
       - TZ=America/New_York
     networks:
@@ -105,6 +117,7 @@ services:
     image: binwiederhier/ntfy:latest
     container_name: sapphire-ntfy
     restart: unless-stopped
+    logging: *logging
     command: serve
     environment:
       - TZ=America/New_York
@@ -129,6 +142,7 @@ services:
     image: ghcr.io/nicholas-fedor/watchtower:latest
     container_name: sapphire-watchtower
     restart: unless-stopped
+    logging: *logging
     environment:
       - TZ=America/New_York
       - WATCHTOWER_LABEL_ENABLE=true
@@ -152,6 +166,7 @@ services:
     image: ghcr.io/nicholas-fedor/watchtower:latest
     container_name: sapphire-watchtower-engine
     restart: unless-stopped
+    logging: *logging
     environment:
       - TZ=America/New_York
       - WATCHTOWER_LABEL_ENABLE=true

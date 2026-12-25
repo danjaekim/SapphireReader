@@ -1,5 +1,6 @@
-import { buildApp } from "./app.js";
+import { buildApp, VERSION } from "./app.js";
 import { runBackup } from "./backup.js";
+import { removeStaleCaches } from "./cachecleanup.js";
 import { loadConfig } from "./config.js";
 import { applyPendingRestore, confirmRestore, undoRestore } from "./restore.js";
 import { scheduleChecks } from "./schedule.js";
@@ -18,6 +19,8 @@ async function start() {
     };
     const app = await buildApp(config, { store, restart });
     await app.listen({ port: config.port, host: config.host });
+    // Said whatever the log level, so the container's log shows each start.
+    console.log(`Sapphire ${VERSION} is listening on port ${config.port} (log level ${config.logLevel}).`);
     return { app, store };
   } catch (err) {
     store.close();
@@ -44,3 +47,14 @@ scheduleChecks(config.checkIntervalHours, () => void app.runCheck().catch((err: 
 const backup = () => void runBackup(store, config, (err, what) => app.log.warn(err, what));
 setTimeout(backup, 30_000);
 setInterval(backup, 24 * 3_600_000);
+
+// Expired MangaBaka and MangaUpdates answers, so they don't pile up in the database.
+const tidy = () => {
+  try {
+    removeStaleCaches(store);
+  } catch (err) {
+    app.log.warn(err, "couldn't remove old cached answers");
+  }
+};
+tidy();
+setInterval(tidy, 24 * 3_600_000);
