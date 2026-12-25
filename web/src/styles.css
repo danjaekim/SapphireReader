@@ -765,6 +765,11 @@ code.versionValue { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 .clearAll { flex: none; font-size: 14px; white-space: nowrap; }
 .resultMeta { margin-top: 0; }
 
+.libFilters { display: grid; gap: 8px; margin-bottom: 12px; }
+.libState { margin-left: 0; }
+.libState select.on { border-color: var(--accent); color: var(--accent); }
+.libEmpty { display: grid; justify-items: start; gap: 8px; }
+
 /* The genre sheet: full height on phones, a tall dialog on bigger screens. */
 .sheet.tall { width: min(560px, 100%); height: min(720px, 92dvh); display: flex; flex-direction: column; text-align: left; padding-bottom: 0; overflow: hidden; }
 .filterSheetHead { display: flex; align-items: center; justify-content: space-between; }

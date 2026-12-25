@@ -46,6 +46,10 @@ export interface LibraryItem extends LibraryEntry {
   unread: number | null;
   /** Library categories (shelves) this series is on. */
   categories: number[];
+  /** The source's genres, once known. */
+  genres: string[];
+  /** When a check last found a new chapter of this series, on any source; null if none has yet. */
+  updatedAt: string | null;
 }
 
 export interface HistoryRow {
@@ -1566,6 +1570,11 @@ export class Store {
       if (list) list.push(r.category_id);
       else shelves.set(r.manga_id, [r.category_id]);
     }
+    const lastUpdate = new Map<string, string>();
+    for (const r of this.db.prepare("SELECT title, MAX(detected_at) AS at FROM updates GROUP BY title").all() as { title: string; at: string }[]) {
+      const k = normalizeTitle(r.title);
+      if (r.at > (lastUpdate.get(k) ?? "")) lastUpdate.set(k, r.at);
+    }
     return rows.map<LibraryItem>((row) => {
       const mangaId = row.manga_id as number;
       const numbers = JSON.parse(row.chapter_numbers as string) as number[];
@@ -1599,6 +1608,8 @@ export class Store {
         readThrough: Number.isFinite(lastDone) ? Math.floor(lastDone + 1e-3) : null,
         unread: row.checked_at ? numbered.filter((n) => n > lastDone).length : null,
         categories: shelves.get(mangaId) ?? [],
+        genres: JSON.parse(row.genres as string) as string[],
+        updatedAt: (key && lastUpdate.get(key)) || null,
       };
     });
   }

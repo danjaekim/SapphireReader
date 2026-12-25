@@ -192,8 +192,11 @@ Schema changes are made in the `Store` constructor with `CREATE TABLE IF NOT EXI
   opened at the top the first time and only resumed on the second open, because the slow live answer
   came after the pages). It then stays on that place while the pages above it load and change height, until you
   scroll (`keepPlace`, Dec 25: Safari before iOS 27 has no scroll anchoring and drifted to another page).
-- **Library**: shelves as a tab row, sorts (recent, most unread, A–Z), unread counts, caught-up
-  states. Tapping a cover in Continue reading opens the reader at your place, or at the next unread chapter once you've
+- **Library**: shelves as a tab row, sorts (recently read, recently updated = when a check last found a chapter,
+  most unread, A–Z), unread counts, caught-up states. Filters (Dec 25; `libraryFilter.ts`, `LibraryFilters.tsx`) by
+  tag (all picked), source (any picked) and reading state (Unread, which includes series not started; Not started;
+  Caught up), kept in the address (`?tag=&source=&show=`). Their choices come only from the series listed, so 18+
+  sources and tags never show while locked, and an address naming one is ignored. Tapping a cover in Continue reading opens the reader at your place, or at the next unread chapter once you've
   finished the one you were on (`openChapterId`, Dec 25; Library asks `GET /api/manga/:id/open` when tapped, Home gets it with `/api/home`); in Everything else
   (caught up or not started) it opens the series page (Dan, Dec 5). The card's "Ch. X of Y" and bar use
   `readThrough` (furthest finished chapter on any source) when it's ahead of the saved place.
@@ -766,7 +769,7 @@ Keep this list current: add items when they come up, remove them when done or dr
 **Approved Dec 25, being built** (numbers from the [improvement list](https://claude.ai/artifact/Y3GryaouDE79LzvLoLxEUU))
 - Speed: small covers (3), faster check with progress (4), repeat Discover/Search (10), long chapter lists (11), database
   (12), empty For you (13), saving to the phone (14), Home and Updates rows (15).
-- Reading and library: continuous reading (16), library filters (17), bulk actions (18), reader settings (19).
+- Reading and library: continuous reading (16), bulk actions (18), reader settings (19).
 - Polish: Updates count (20), shelf delete (21), phone storage (22), Updates rows (23), icons (24), pop-up keyboard use (25).
 - Upkeep: restore and second backup place (6), download retries (26), checks without alerts (27), file-serving library
   (28), logs and old cached data (29), closing engine port 4567, splitting `app.ts` and `SeriesPage.tsx` (31, last).

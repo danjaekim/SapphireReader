@@ -158,6 +158,9 @@ export interface LibraryItem {
   openChapterId?: number | null;
   unread: number | null;
   categories: number[];
+  genres?: string[];
+  /** When a new chapter was last found. */
+  updatedAt?: string | null;
 }
 
 export interface HistoryItem {

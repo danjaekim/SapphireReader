@@ -3,7 +3,9 @@ import { tidyTitle } from "./titles";
 import { useEffect, useState, type MouseEvent } from "react";
 import { categories as loadCategories, createCategory, deleteCategory, library, openChapter, renameCategory, thumbnailUrl, type Category, type LibraryItem } from "./api";
 import { useLibraryCheck } from "./libraryCheck";
-import { navigate, readHref, seriesHref } from "./route";
+import { navigate, pageHref, readHref, seriesHref } from "./route";
+import { choicesOf, filterParams, filtersFrom, knownFilters, LIB_SORTS, matchesFilters, sortLibrary, type LibraryFilters, type LibSort } from "./libraryFilter";
+import { LibraryFilterBar } from "./LibraryFilters";
 import { chapterText } from "./util";
 import { bestRating, useRating } from "./shared";
 
@@ -42,13 +44,6 @@ function Card({ item, resume = false }: { item: LibraryItem; resume?: boolean })
   );
 }
 
-type LibSort = "recent" | "unread" | "title";
-const LIB_SORTS: { id: LibSort; label: string }[] = [
-  { id: "recent", label: "Recently read" },
-  { id: "unread", label: "Most unread" },
-  { id: "title", label: "Title A–Z" },
-];
-
 function savedSort(): LibSort {
   try {
     const v = localStorage.getItem("sapphire.librarySort");
@@ -58,7 +53,7 @@ function savedSort(): LibSort {
   }
 }
 
-export function Library() {
+export function Library({ params }: { params: URLSearchParams }) {
   const [items, setItems] = useState<LibraryItem[] | null>(null);
   const [sort, setSort] = useState<LibSort>(savedSort);
   const [filter, setFilter] = useState("");
@@ -83,9 +78,14 @@ export function Library() {
 
   // The server already lists most recently read first.
   const needle = filter.trim().toLowerCase();
-  const shown = items.filter((i) => (!needle || i.title.toLowerCase().includes(needle)) && (shelf === "all" || i.categories.includes(shelf)));
-  if (sort === "unread") shown.sort((a, b) => (b.unread ?? 0) - (a.unread ?? 0));
-  if (sort === "title") shown.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
+  const choices = choicesOf(items);
+  const filters = knownFilters(filtersFrom(params), choices);
+  const filtering = filters.sources.length + filters.tags.length > 0 || filters.state !== null;
+  const setFilters = (f: LibraryFilters) => navigate(pageHref("library", filterParams(f)));
+  const shown = sortLibrary(
+    items.filter((i) => (!needle || i.title.toLowerCase().includes(needle)) && (shelf === "all" || i.categories.includes(shelf)) && matchesFilters(i, filters)),
+    sort,
+  );
   const reading = shown.filter((i) => i.progress && (i.unread ?? 1) > 0);
   const rest = shown.filter((i) => !reading.includes(i));
   return (
@@ -143,11 +143,25 @@ export function Library() {
           </select>
         </label>
       </div>
-      {shown.length === 0 && (
-        <p className="muted">
-          {needle ? `Nothing here matches "${filter}".` : "No series on this shelf yet. Open a series and pick its shelves under Add to library."}
-        </p>
-      )}
+      <LibraryFilterBar filters={filters} choices={choices} onChange={setFilters} />
+      {shown.length === 0 &&
+        (needle || filtering ? (
+          <div className="libEmpty">
+            <p className="muted">No series{shelf === "all" ? "" : " on this shelf"} match {needle ? `"${filter.trim()}"${filtering ? " and these filters" : ""}` : "these filters"}.</p>
+            <button
+              type="button"
+              className="button secondary small"
+              onClick={() => {
+                setFilter("");
+                if (filtering) setFilters({ sources: [], tags: [], state: null });
+              }}
+            >
+              Show everything{shelf === "all" ? "" : " on this shelf"}
+            </button>
+          </div>
+        ) : (
+          <p className="muted">No series on this shelf yet. Open a series and pick its shelves under Add to library.</p>
+        ))}
       {reading.length > 0 && <h3>Continue reading</h3>}
       <ul className="grid">{reading.map((i) => <Card key={i.mangaId} item={i} resume />)}</ul>
       {rest.length > 0 && <h3>{reading.length ? "Everything else" : "Library"}</h3>}
