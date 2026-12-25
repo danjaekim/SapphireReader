@@ -3,7 +3,7 @@ import { Loading } from "./Loading";
 import { tidyTitle } from "./titles";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type TouchEvent } from "react";
 import { chapterPages, saveProgress, series, seriesSaved, setLiked, setReaderPrefs, type PrefsScope, type ReaderPrefs, type SeriesData } from "./api";
-import { DownloadButton } from "./SeriesPage";
+import { DownloadButton } from "./series/OneChapter";
 import { applyCopies } from "./copies";
 import { SwitchSource } from "./SwitchSource";
 import { backTo, readHref, replaceHash, seriesHref } from "./route";

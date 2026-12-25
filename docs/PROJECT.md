@@ -139,6 +139,7 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | `connection.ts` | Online/offline state (`apiFetch`, `useOffline`), the offline progress queue and its flush. |
 | `api.ts` | Typed client for every endpoint, `thumbnailUrl` (card, small or full size, with a cover version bump after merges). |
 | `Home.tsx`, `Search.tsx`, `SearchStart.tsx`, `Library.tsx`, `Discover.tsx`, `Updates.tsx`, `History.tsx`, `Liked.tsx`, `Downloads.tsx`, `Sources.tsx`, `SeriesPage.tsx`, `Reader.tsx`, `Trackers.tsx`, `AdultLock.tsx` (PIN pad, Face ID button and setup), `passkey.ts` (browser side of passkeys), `Merges.tsx` | The pages. `SwitchSource.tsx` is the switch button for a source that's down (§5.7). `Merges.tsx` also exports `CompareSheet`, the side-by-side compare used before any suggested merge. |
+| `series/` | The series page's pieces; `SeriesPage.tsx` keeps the state, loading and actions and passes them down. `ChapterList.tsx` (tools, notices, rows), `OneChapter.tsx` (page previews for one-chapter series, `DownloadButton`), `Tags.tsx`, `ManageSheet.tsx` (⋯), `versions.tsx` (`VersionChip`, `DisplaySheet`), `BakaSheet.tsx`, `MergeSheet.tsx`, `AlsoOn.tsx`, `Similar.tsx` (also "Same series, another listing?"), `PageParts.tsx` (`PinBar`, `LoadError`, `SideFacts`), `parts.tsx` (chapter labels, names, skeletons). |
 | `Results.tsx` | The card grid used everywhere (lazy chapter lookups for near-screen cards, ratings badge, add-to-library, Not interested, Select mode). |
 | `FilterBar.tsx`, `SortSelect.tsx`, `genres.ts` | Sticky filter bar: tabs, genre sheet, source sheet, sort. |
 | `libraryCheck.ts` | `useLibraryCheck`: starts a check for new chapters and follows its progress (Library, Updates). |
@@ -212,7 +213,7 @@ Schema changes are made in the `Store` constructor with `CREATE TABLE IF NOT EXI
   version labels), detailed MangaBaka tags with a match picker (§5.10). Lists of more than 80 chapters draw only the rows
   near the screen, 40 at a time (`useWindowedRows` in `windowing.ts`, Dec 25), so the browser's own "find in page" only
   sees those; Find chapter searches them all. On phones, once the title and Read button scroll out of view, a bar pinned to the
-  top (back, cover, title, Start reading / Continue) slides in (`pinBar` in `SeriesPage.tsx`, portaled to
+  top (back, cover, title, Start reading / Continue) slides in (`PinBar` in `series/PageParts.tsx`, portaled to
   `body` so it sits above the top bar).
 - **Reader**: scroll (webtoon) or paged mode (LTR/RTL), per device with fallback to shared prefs,
   remembers place to the pixel, bottom bar on phones, end-of-chapter screen with next chapter and
@@ -864,10 +865,10 @@ Keep this list current: add items when they come up, remove them when done or dr
   dropdown? Offered, no answer yet.
 - Tailscale HTTPS works (Dan, Nov 23). `PUBLIC_URL` may still be the LAN http address; set it to the https
   address so notification taps open over https.
+- The compose file on the NAS is Dan's own copy (it holds passwords), so these from Dec 25 only take effect once Dan edits
+  it and redeploys (README has the steps): close engine port 4567 (delete `ports:` under `engine`); optionally the log size
+  limits (`logging:` on each service) and a second backup folder (`BACKUP_DIR_2` and its volume).
 - GHCR package visibility: if private, Watchtower needs `/root/.docker/config.json` mounted.
-
-**Approved Dec 25, being built** (numbers from the [improvement list](https://claude.ai/artifact/Y3GryaouDE79LzvLoLxEUU))
-- Upkeep: splitting `SeriesPage.tsx` (31, last).
 
 **Deferred by Dan (revisit later)**
 - MangaFire refusing requests (§5.3): Dan won't solve puzzles by hand, and is fine waiting for the next stable engine
