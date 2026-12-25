@@ -40,7 +40,7 @@ export const test = base.extend({
       let log = "";
       const child = spawn(process.execPath, ["--import", "tsx", "--import", path.join(here, "no-internet.mjs"), "src/index.ts"], {
         cwd: server,
-        env: { PATH: process.env.PATH, NODE_ENV: "production", HOST: "127.0.0.1", PORT: String(port), DATA_DIR: dataDir, WEB_DIR: path.join(here, "..", "web", "dist"), ENGINE_URL: engine.url },
+        env: { PATH: process.env.PATH, NODE_ENV: "production", HOST: "127.0.0.1", PORT: String(port), DATA_DIR: dataDir, WEB_DIR: path.join(here, "..", "web", "dist"), ENGINE_URL: engine.url, CHECK_INTERVAL_HOURS: "0" },
       });
       child.stdout.on("data", (d) => (log += d));
       child.stderr.on("data", (d) => (log += d));

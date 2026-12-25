@@ -436,7 +436,7 @@ function StatusCard() {
               <span>
                 {status.alerts.enabled
                   ? `New-chapter alerts on, checking every ${status.alerts.everyHours} hours`
-                  : "New-chapter alerts off (NTFY_URL isn't set)"}
+                  : `New-chapter alerts off (NTFY_URL isn't set)${status.alerts.everyHours > 0 ? `; still checking every ${status.alerts.everyHours} hours` : ""}`}
                 {status.alerts.enabled && (
                   <>
                     {" "}

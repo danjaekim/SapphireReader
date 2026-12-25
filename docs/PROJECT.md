@@ -75,7 +75,8 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 
 | File | What it does |
 | --- | --- |
-| `index.ts` | Starts the app; schedules the library check every `CHECK_INTERVAL_HOURS` and daily backups. |
+| `index.ts` | Starts the app; schedules the library check and daily backups. |
+| `schedule.ts` | The library check's timer (every `CHECK_INTERVAL_HOURS`, 0 = off), with or without ntfy. |
 | `app.ts` | `buildApp`: makes the shared pieces (database, locks, downloader), the 18+ hook and list-cache hook, then adds each `routes/` file and the web app. Exports `buildApp`, `AppOptions` and `VERSION`. |
 | `routes/context.ts` | `AppContext`: what the routes files share. Each `xRoutes(ctx)` adds its routes and returns what others call as `ctx.x.name(...)`; use those inside handlers, not while a file is being set up. Also `pageOf`, `shown`, `LockedError`, `VERSION`. |
 | `routes/series.ts` | Chapter list and detail caches, `syncReading`, the series page (`/api/manga/:id`, `/saved`), Also on, latest, chapter copies, marking chapters read. |
@@ -437,8 +438,10 @@ and the page behaves as before.
 
 ### 5.4 Library check, alerts and automation
 
-Every `CHECK_INTERVAL_HOURS` (6) the checker re-reads each library series,
-records new chapters, and pushes an ntfy alert for series you were caught up on. After a check:
+Every `CHECK_INTERVAL_HOURS` (6; 0 turns it off) the checker re-reads each library series,
+records new chapters, and pushes an ntfy alert for series you were caught up on. The scheduled check runs whether or
+not ntfy is set up (Dec 25; before, no `NTFY_URL` meant no scheduled check at all): without it only the alerts are
+skipped. After a check:
 auto-switch offers (§5.7), auto-download of the next N unread chapters (default 3, 0–10), and
 auto-delete of read NAS downloads (every read one, the last you finished too since Nov 25). Opening the series also runs the cleanup (a chapter marked read some other way, e.g. on another
 source, no longer leaves its download behind). The library's unread count treats everything up to the furthest chapter

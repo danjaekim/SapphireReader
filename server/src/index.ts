@@ -2,6 +2,7 @@ import { buildApp } from "./app.js";
 import { runBackup } from "./backup.js";
 import { loadConfig } from "./config.js";
 import { applyPendingRestore, confirmRestore, undoRestore } from "./restore.js";
+import { scheduleChecks } from "./schedule.js";
 import { Store } from "./store.js";
 
 const config = loadConfig();
@@ -36,13 +37,8 @@ const { app, store } = await start().catch((err: unknown) => {
 });
 if (restored) confirmRestore(config.dataDir);
 
-// Look for new chapters in the background and push alerts. First run a couple of minutes
-// after start so the engine has time to boot.
-if (config.ntfyUrl && config.checkIntervalHours > 0) {
-  const run = () => app.runCheck().catch((err: unknown) => app.log.warn(err, "library check failed"));
-  setTimeout(run, 2 * 60_000);
-  setInterval(run, config.checkIntervalHours * 3_600_000);
-}
+// Look for new chapters in the background (and push alerts, where ntfy is set up).
+scheduleChecks(config.checkIntervalHours, () => void app.runCheck().catch((err: unknown) => app.log.warn(err, "library check failed")));
 
 // A daily copy of the database in data/backups (and BACKUP_DIR_2, if set), newest seven kept.
 const backup = () => void runBackup(store, config, (err, what) => app.log.warn(err, what));
