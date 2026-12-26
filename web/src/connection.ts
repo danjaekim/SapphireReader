@@ -73,7 +73,7 @@ const QUEUE = "sapphire.pending";
 const READ_HERE = "sapphire.readHere";
 interface PendingProgress {
   mangaId: number;
-  body: { chapterId: number; chapterNumber: number; chapterName: string; pageIndex: number; pageOffset: number; finished?: boolean };
+  body: { chapterId: number; chapterNumber: number; chapterName: string; pageIndex: number; pageOffset: number; finished?: boolean; pageCount?: number };
   device: string;
 }
 const load = <T>(key: string, fallback: T): T => {

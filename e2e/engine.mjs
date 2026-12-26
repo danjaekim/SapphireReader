@@ -109,6 +109,7 @@ function answer(query, v) {
   }
   if (query.includes("fetchChapters(")) return { fetchChapters: { chapters: chapters(v.input.mangaId) } };
   if (query.includes("fetchManga(")) return { fetchManga: { manga: manga(v.input.id) } };
+  if (query.includes("chapters(filter")) return { chapters: { nodes: v.ids.map((id) => ({ id, pageCount: PAGES })) } };
   if (query.includes("chapters(condition")) return { chapters: { nodes: chapters(v.id) } };
   if (query.includes("manga(id")) return { manga: manga(v.id) };
   if (/\bsources\s*\{/.test(query)) {

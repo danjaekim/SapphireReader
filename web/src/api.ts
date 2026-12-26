@@ -158,6 +158,8 @@ export interface LibraryItem {
   title: string;
   progress: Progress | null;
   latestNumber: number | null;
+  /** For a started series with a single chapter: how far through its pages you are. */
+  pages?: { read: boolean; page: number; of: number | null } | null;
   chapterCount: number;
   readThrough?: number | null;
   /** The chapter to open: the one you're partway through. Null: finished it, so the next unread one is up (`openChapter`). */
@@ -272,6 +274,7 @@ export interface ProgressInput {
   pageIndex: number;
   pageOffset: number;
   finished?: boolean;
+  pageCount?: number;
 }
 /** Saves your place; one that can't reach the NAS waits on this device and is sent later. */
 export const saveProgress = (id: number, p: ProgressInput, keepalive = false) => sendProgress(id, p, deviceId(), keepalive);

@@ -1,7 +1,7 @@
 import { oneCopyEach } from "../copies.js";
-import { fetchMangaDetails, fetchStoredChapters, normalizeTitle } from "../search.js";
+import { fetchMangaDetails, fetchPageCounts, fetchStoredChapters, normalizeTitle } from "../search.js";
 import { registerLibraryBulk } from "../librarybulk.js";
-import type { ProgressInput } from "../store.js";
+import type { LibraryItem, ProgressInput } from "../store.js";
 import { type AppContext, shown } from "./context.js";
 
 // How a series is read: scrolling (webtoons) or one page at a time, left-to-right or right-to-left.
@@ -51,6 +51,15 @@ export function libraryRoutes(ctx: AppContext): Library {
   // The number on the Updates tab: the same rows, without working out what each one opens.
   app.get("/api/updates/count", async (req) => ({ count: store.updateFeed({ includeAdult: gate.unlocked(req.headers.cookie) }).length }));
 
+  /** Places saved before page counts were kept: the engine remembers how many pages a chapter you've opened has. */
+  async function withPageCounts(items: LibraryItem[]): Promise<LibraryItem[]> {
+    const missing = items.filter((i) => i.pages && !i.pages.read && i.pages.of === null).map((i) => i.progress!.chapterId);
+    if (missing.length === 0) return items;
+    const counts = await fetchPageCounts(config, missing, fetchImpl).catch(() => new Map<number, number>());
+    for (const [id, n] of counts) store.setPlacePages(id, n);
+    return items.map((i) => (i.pages && counts.has(i.progress!.chapterId) ? { ...i, pages: { ...i.pages, of: counts.get(i.progress!.chapterId)! } } : i));
+  }
+
   // Everything the home page needs that comes from Sapphire's own database (recommendations load separately).
   app.get("/api/home", async (req) => {
     const unlocked = gate.unlocked(req.headers.cookie);
@@ -61,7 +70,7 @@ export function libraryRoutes(ctx: AppContext): Library {
       .slice(0, 12);
     return {
       libraryCount: library.length,
-      continueReading: await Promise.all(continueReading.map(async (i) => ({ ...i, openChapterId: i.openChapterId ?? (await nextUnreadId(i.mangaId, i.title)) }))),
+      continueReading: await Promise.all((await withPageCounts(continueReading)).map(async (i) => ({ ...i, openChapterId: i.openChapterId ?? (await nextUnreadId(i.mangaId, i.title)) }))),
       // Updates you've since read (on any source) are done with, so they don't sit on the home page.
       newChapters: shown(await withOpen(store.updateFeed({ includeAdult: unlocked, caughtUpOnly: true, limit: 8 }))),
       lastCheckedAt: store.lastChecked(),
@@ -105,7 +114,7 @@ export function libraryRoutes(ctx: AppContext): Library {
     return { categories: store.seriesCategories(id) };
   });
 
-  app.get("/api/library", async (req) => ({ items: shown(store.library(gate.unlocked(req.headers.cookie))) }));
+  app.get("/api/library", async (req) => ({ items: await withPageCounts(shown(store.library(gate.unlocked(req.headers.cookie)))) }));
 
   app.put<{ Params: { id: string }; Body: { sourceId?: string; sourceName?: string | null; title?: string } }>(
     "/api/library/:id",
@@ -173,6 +182,7 @@ export function libraryRoutes(ctx: AppContext): Library {
       pageIndex: Math.max(0, b.pageIndex!),
       pageOffset: Math.min(1, Math.max(0, b.pageOffset!)),
       finished: b.finished === true,
+      pageCount: Number.isInteger(b.pageCount) && b.pageCount! > 0 ? b.pageCount : undefined,
     });
     if (b.finished === true) {
       void ctx.system.syncTrackers(id, b.chapterNumber!);

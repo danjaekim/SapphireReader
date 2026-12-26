@@ -21,6 +21,8 @@ export interface Progress {
   /** Which page of the chapter you were on (0-based) and how far down it (0 to 1). */
   pageIndex: number;
   pageOffset: number;
+  /** How many pages that chapter has (null: not known yet). */
+  pageCount: number | null;
   updatedAt: string;
 }
 
@@ -32,11 +34,22 @@ export interface ProgressInput {
   pageOffset: number;
   /** True once the end of the chapter has been reached. */
   finished?: boolean;
+  /** How many pages the chapter has. */
+  pageCount?: number;
+}
+
+/** Where you are in a series that's one chapter long. `of` is null until its number of pages is known. */
+export interface PagePlace {
+  read: boolean;
+  page: number;
+  of: number | null;
 }
 
 export interface LibraryItem extends LibraryEntry {
   progress: Progress | null;
   latestNumber: number | null;
+  /** For a started series with a single chapter: how far through its pages you are (chapters say nothing there). */
+  pages: PagePlace | null;
   chapterCount: number;
   /** The furthest chapter number you've finished (any source), which can be ahead of your saved place. */
   readThrough: number | null;
@@ -345,6 +358,12 @@ export class Store {
         // Already there.
       }
     }
+    try {
+      // How many pages your place's chapter has (null: saved before this was kept).
+      this.db.exec("ALTER TABLE progress ADD COLUMN page_count INTEGER");
+    } catch {
+      // already there
+    }
     // Which listing a merged series is shown as (name and cover). Only for display: matching always uses canon_key.
     this.db.exec("CREATE TABLE IF NOT EXISTS title_primary (canon_key TEXT PRIMARY KEY, title TEXT NOT NULL, manga_id INTEGER)");
     try {
@@ -642,6 +661,11 @@ export class Store {
   /** Points your place at the chapter's new id, keeping the page and the time you last read. */
   moveProgressTo(mangaId: number, chapterId: number): void {
     this.db.prepare("UPDATE progress SET chapter_id = ? WHERE manga_id = ?").run(chapterId, mangaId);
+  }
+
+  /** Fills in how many pages your place's chapter has, once that's known. */
+  setPlacePages(chapterId: number, pageCount: number): void {
+    this.db.prepare("UPDATE progress SET page_count = ? WHERE chapter_id = ?").run(pageCount, chapterId);
   }
 
   /** The series whose saved place is this chapter, if any. */
@@ -1725,14 +1749,15 @@ export class Store {
     this.transaction(() => {
       this.db
         .prepare(
-          `INSERT INTO progress (manga_id, chapter_id, chapter_number, chapter_name, page_index, page_offset, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO progress (manga_id, chapter_id, chapter_number, chapter_name, page_index, page_offset, updated_at, page_count)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(manga_id) DO UPDATE SET
+             page_count = COALESCE(excluded.page_count, CASE WHEN chapter_id = excluded.chapter_id THEN page_count END),
              chapter_id = excluded.chapter_id, chapter_number = excluded.chapter_number,
              chapter_name = excluded.chapter_name, page_index = excluded.page_index,
              page_offset = excluded.page_offset, updated_at = excluded.updated_at`,
         )
-        .run(mangaId, input.chapterId, input.chapterNumber, input.chapterName, input.pageIndex, input.pageOffset, now);
+        .run(mangaId, input.chapterId, input.chapterNumber, input.chapterName, input.pageIndex, input.pageOffset, now, input.pageCount ?? null);
       if (input.finished) {
         this.db
           .prepare("INSERT OR IGNORE INTO chapters_read (manga_id, chapter_id, read_at) VALUES (?, ?, ?)")
@@ -1791,7 +1816,7 @@ export class Store {
     // Each series comes with your place and whether that place's chapter is finished.
     const rows = this.db
       .prepare(
-        `SELECT l.*, p.chapter_id, p.chapter_number, p.chapter_name, p.page_index, p.page_offset, p.updated_at,
+        `SELECT l.*, p.chapter_id, p.chapter_number, p.chapter_name, p.page_index, p.page_offset, p.updated_at, p.page_count,
                 EXISTS (SELECT 1 FROM chapters_read c WHERE c.manga_id = p.manga_id AND c.chapter_id = p.chapter_id) AS place_read
          FROM library l LEFT JOIN progress p ON p.manga_id = l.manga_id WHERE ${where}`,
       )
@@ -1820,6 +1845,8 @@ export class Store {
       const key = normalizeTitle(row.title as string);
       const furthest = key ? ((id === undefined ? maxRead.get(key) : this.furthestRead(key)) ?? -Infinity) : -Infinity;
       const placeRead = !!progress && row.place_read === 1;
+      // One chapter, though a site may list several copies of it.
+      const single = numbers.length === 1 || (numbered.length === numbers.length && new Set(numbers).size === 1);
       const lastDone = Math.max(
         furthest,
         progress
@@ -1837,6 +1864,7 @@ export class Store {
         adult: row.adult === 1,
         progress,
         latestNumber: numbered.length ? Math.max(...numbered) : null,
+        pages: progress && single ? { read: placeRead || (progress.chapterNumber >= 0 && progress.chapterNumber <= furthest), page: progress.pageIndex + 1, of: progress.pageCount } : null,
         chapterCount: numbers.length,
         openChapterId: progress && !placeRead && (progress.chapterNumber < 0 || progress.chapterNumber > furthest) ? progress.chapterId : null,
         readThrough: Number.isFinite(lastDone) ? Math.floor(lastDone + 1e-3) : null,
@@ -1857,6 +1885,7 @@ function toProgress(row: Record<string, unknown>): Progress {
     chapterName: row.chapter_name as string,
     pageIndex: row.page_index as number,
     pageOffset: row.page_offset as number,
+    pageCount: (row.page_count as number | null) ?? null,
     updatedAt: row.updated_at as string,
   };
 }

@@ -258,7 +258,7 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
     const pos = paged ? { pageIndex: current, pageOffset: 0, finished: complete && (atEnd || current >= pages.length - 1) } : scrollPosition();
     if (finished) pos.finished = true;
     if (pos.finished) finishedSaved.current.add(chapterId);
-    saveProgress(mangaId, { chapterId, chapterNumber: chapter.chapterNumber, chapterName: chapter.name, ...pos }, keepalive).catch(() => {});
+    saveProgress(mangaId, { chapterId, chapterNumber: chapter.chapterNumber, chapterName: chapter.name, pageCount: pages.length, ...pos }, keepalive).catch(() => {});
     return pos.finished;
   };
 

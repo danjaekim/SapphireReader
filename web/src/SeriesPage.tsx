@@ -500,6 +500,8 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
   const next = offline
     ? data?.chapters.find((c) => !readIds.has(c.id))
     : resume && resumeDone ? data!.chapters.slice(data!.chapters.indexOf(resume) + 1).find((c) => !readIds.has(c.id)) : undefined;
+  // With a single chapter, the page you're on says more than the chapter does.
+  const onPage = place && resume && !resumeDone && (offline ? rawData : data)?.chapters.length === 1 ? place.pageIndex + 1 : null;
   const caughtUp = offline ? !!data && data.chapters.length > 0 && !next : resumeDone && !next;
 
   const hasBakaData = !!data;
@@ -774,7 +776,7 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
                       <span className="button caughtUp" title={offline || !resume ? "You've read every chapter saved on this device." : `You've read up to ${chapterLabel(resume)}, the newest chapter.`}>{offline ? "All read ✓" : "Caught up ✓"}</span>
                     ) : (
                       <a className="button" href={readHref(mangaId, (next ?? resume ?? data.chapters[0]).id)}>
-                        {next ? `Next: ${chapterLabel(next)}` : resume ? `Continue ${chapterLabel(resume)}` : "Start reading"}
+                        {onPage ? `Continue page ${onPage}` : next ? `Next: ${chapterLabel(next)}` : resume ? `Continue ${chapterLabel(resume)}` : "Start reading"}
                       </a>
                     ))}
                   {!offline && (

@@ -1,3 +1,5 @@
+import type { LibraryItem } from "./api";
+
 export function ago(iso: string | null): string {
   if (!iso) return "never";
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -5,6 +7,23 @@ export function ago(iso: string | null): string {
   if (mins < 60) return `${mins} min ago`;
   if (mins < 1440) return `${Math.round(mins / 60)} h ago`;
   return `${Math.round(mins / 1440)} d ago`;
+}
+
+/** The bar and text for how far you are in a library series: by chapters, or by pages when it has only one. */
+export function placeOf(item: LibraryItem): { pct: number; text: string } | null {
+  const p = item.progress;
+  if (!p) return null;
+  if (item.pages) {
+    const { read, page, of } = item.pages;
+    if (read) return { pct: 100, text: "Read" };
+    return { pct: of ? Math.min(100, Math.round((page / of) * 100)) : 0, text: `Page ${page}${of ? ` of ${of}` : ""}` };
+  }
+  // Your saved place can lag behind chapters you've already finished, so show whichever is further.
+  const at = Math.max(p.chapterNumber, item.readThrough ?? -1);
+  return {
+    pct: item.latestNumber ? Math.min(100, Math.round((Math.max(at, 0) / item.latestNumber) * 100)) : 0,
+    text: `${at >= 0 ? chapterText(at) : p.chapterName}${item.latestNumber ? ` of ${Math.floor(item.latestNumber)}` : ""}`,
+  };
 }
 
 export function chapterText(n: number): string {

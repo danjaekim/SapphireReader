@@ -491,6 +491,17 @@ export async function fetchStoredChapters(config: Config, mangaId: number, fetch
   );
 }
 
+const PAGE_COUNTS_QUERY = `
+  query ($ids: [Int!]) {
+    chapters(filter: { id: { in: $ids } }) { nodes { id pageCount } }
+  }`;
+
+/** How many pages these chapters have, for the ones the engine has opened before (no source site involved). */
+export async function fetchPageCounts(config: Config, chapterIds: number[], fetchImpl?: FetchLike): Promise<Map<number, number>> {
+  const data = await engineQuery<{ chapters: { nodes: { id: number; pageCount: number }[] } }>(config, PAGE_COUNTS_QUERY, { ids: chapterIds }, { fetchImpl, timeoutMs: 2000 });
+  return new Map((data?.chapters?.nodes ?? []).filter((c) => c.pageCount > 0).map((c) => [c.id, c.pageCount]));
+}
+
 const PAGES_MUTATION = `
   mutation ($input: FetchChapterPagesInput!) {
     fetchChapterPages(input: $input) { pages }

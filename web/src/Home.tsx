@@ -3,7 +3,7 @@ import { tidyTitle } from "./titles";
 import { useEffect, useState, type FormEvent } from "react";
 import { forYou, groupOpenId, homeData, thumbnailUrl, type HomeData, type SeriesGroup, type UpdateRow } from "./api";
 import { navigate, pageHref, readHref, seriesHref } from "./route";
-import { ago, chapterText } from "./util";
+import { ago, chapterText, placeOf } from "./util";
 
 function UpdateRowView({ u }: { u: UpdateRow }) {
   return (
@@ -61,10 +61,7 @@ export function Home() {
           <h2>Continue reading <small>behind the latest chapter, most recent first</small></h2>
           <ul className="row">
             {data.continueReading.map((i) => {
-              const p = i.progress!;
-              // Like the Library: your saved place can lag behind chapters you've already finished.
-              const at = Math.max(p.chapterNumber, i.readThrough ?? -1);
-              const pct = i.latestNumber ? Math.min(100, Math.round((Math.max(at, 0) / i.latestNumber) * 100)) : 0;
+              const place = placeOf(i)!;
               return (
                 <li key={i.mangaId} className="gridCard">
                   <a href={i.openChapterId ? readHref(i.mangaId, i.openChapterId) : seriesHref(i.mangaId)} className="gridCover">
@@ -72,10 +69,9 @@ export function Home() {
                     <span className="badge">{i.unread} unread</span>
                   </a>
                   <a href={seriesHref(i.mangaId)} className="gridTitle" title={i.title}>{tidyTitle(i.title)}</a>
-                  <div className="bar"><i style={{ width: `${pct}%` }} /></div>
+                  <div className="bar"><i style={{ width: `${place.pct}%` }} /></div>
                   <span className="muted gridMeta">
-                    {at >= 0 ? chapterText(at) : p.chapterName}
-                    {i.latestNumber ? ` of ${Math.floor(i.latestNumber)}` : ""}
+                    {place.text}
                     {i.sourceName ? ` · ${i.sourceName}` : ""}
                   </span>
                 </li>

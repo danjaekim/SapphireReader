@@ -10,7 +10,7 @@ import { navigate, pageHref, readHref, seriesHref } from "./route";
 import { choicesOf, filterParams, filtersFrom, knownFilters, LIB_SORTS, matchesFilters, sortLibrary, type LibraryFilters, type LibSort } from "./libraryFilter";
 import { LibraryFilterBar } from "./LibraryFilters";
 import { LibrarySelectBar } from "./LibrarySelect";
-import { chapterText } from "./util";
+import { placeOf } from "./util";
 import { bestRating, useRating } from "./shared";
 
 /** Finished the chapter you were on: ask for the next unread one when tapped, not for every card up front. */
@@ -22,11 +22,8 @@ function openNext(e: MouseEvent, mangaId: number) {
 
 /** Cover tap: Continue reading cards jump to the reader; caught-up and not-started ones open the series page. */
 function Card({ item, resume = false, pick }: { item: LibraryItem; resume?: boolean; pick?: { on: boolean; toggle: () => void } }) {
-  const p = item.progress;
+  const place = placeOf(item);
   const rating = bestRating(useRating(item.title));
-  // Your saved place can lag behind chapters you've already finished, so show whichever is further.
-  const at = p ? Math.max(p.chapterNumber, item.readThrough ?? -1) : -1;
-  const pct = p && item.latestNumber ? Math.min(100, Math.round((Math.max(at, 0) / item.latestNumber) * 100)) : 0;
   return (
     <li className={`gridCard ${pick ? "picking" : ""} ${pick?.on ? "picked" : ""}`}>
       {pick && (
@@ -44,9 +41,9 @@ function Card({ item, resume = false, pick }: { item: LibraryItem; resume?: bool
         {rating && <span className="badge score" title={`${rating.source} rating`}>★ {rating.value.toFixed(1)}</span>}
       </a>
       <a href={seriesHref(item.mangaId)} className="gridTitle" title={item.title}>{tidyTitle(item.title)}</a>
-      {p && <div className="bar"><i style={{ width: `${pct}%` }} /></div>}
+      {place && <div className="bar"><i style={{ width: `${place.pct}%` }} /></div>}
       <span className="muted gridMeta">
-        {p ? `${at >= 0 ? chapterText(at) : p.chapterName}${item.latestNumber ? ` of ${Math.floor(item.latestNumber)}` : ""}` : "not started"}
+        {place ? place.text : "not started"}
         {item.sourceName ? ` · ${item.sourceName}` : ""}
       </span>
     </li>
@@ -97,7 +94,8 @@ export function Library({ params }: { params: URLSearchParams }) {
     items.filter((i) => (!needle || i.title.toLowerCase().includes(needle)) && (shelf === "all" || i.categories.includes(shelf)) && matchesFilters(i, filters)),
     sort,
   );
-  const reading = shown.filter((i) => i.progress && (i.unread ?? 1) > 0);
+  // A lone chapter without a number isn't counted as unread, so being partway through it is what puts it here.
+  const reading = shown.filter((i) => i.progress && ((i.unread ?? 1) > 0 || i.pages?.read === false));
   const rest = shown.filter((i) => !reading.includes(i));
   // Series a filter hides don't count as picked, so an action never touches something out of sight.
   const picked = chosen ? shown.filter((i) => chosen.has(i.mangaId)) : [];

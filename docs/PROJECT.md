@@ -170,7 +170,7 @@ not contain anything asynchronous. Use `store.libraryItem(id)` for one series; `
 | Table | Holds |
 | --- | --- |
 | `library` | Library series: manga id, source, title, adult flag, genres, known chapter numbers, last check. |
-| `progress`, `chapters_read`, `read_numbers` | Place in each series (chapter, page, offset), read chapter ids, read chapter numbers (carried across sources). |
+| `progress`, `chapters_read`, `read_numbers` | Place in each series (chapter, page, offset, `page_count`: how many pages that chapter has), read chapter ids, read chapter numbers (carried across sources). |
 | `updates` | New chapters found by checks (Updates page, alerts). |
 | `downloads` | NAS downloads and their status. |
 | `categories`, `library_categories` | Library shelves. |
@@ -499,6 +499,12 @@ auto-delete of read NAS downloads (every read one, the last you finished too sin
 source, no longer leaves its download behind). The library's unread count treats everything up to the furthest chapter
 finished on any source of the series (`read_numbers`) as read, so a saved place left behind it can't show phantom
 unread chapters; the series page's "Next" button points at the next chapter you haven't read, not just the one after your place (Dec 5).
+Library and Continue reading cards show how far you are by chapters, or **by pages for a series with one chapter** (Dan, Dec 26:
+its bar only ever said 0% or 100%): "Page 5 of 24" with the bar to match, "Read" once finished (`LibraryItem.pages`, `placeOf`
+in `util.ts`). The series page's button does the same: "Continue page 5" instead
+of the chapter's name. The reader sends the chapter's page count with your place; for places saved before that, `/api/library` and `/api/home`
+ask the engine once for the count it has stored (no site call). Until a count is known only "Page 5" shows. A half-read lone
+chapter without a number sits under Continue reading in the Library too.
 Your place is the furthest you've got: `PUT /api/progress/:id` for a chapter numbered below the current place, while the
 place's chapter is finished, doesn't move the place (finishing that older chapter still marks it read). So opening an
 older chapter from a stale link or re-reading never pulls "Continue" back (Dan, Dec 5: the library card opened the
