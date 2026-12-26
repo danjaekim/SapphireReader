@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
 import { type DisplayChoice, type MergedName, mergePreviews, rawThumbnailUrl, setPreferredVersion, setVersion, VERSION_PRESETS } from "../api";
 import { tidyTitle } from "../titles";
@@ -112,12 +113,12 @@ export function VersionChip({ mangaId, version, preferred, onChanged }: { mangaI
 }
 
 /**
- * Pick, separately, which of a merged series' listings supplies its name, its cover and its description.
+ * Pick, separately, which of a merged series' listings supplies its name, its cover, its description and its tags.
  * Each choice applies as soon as it's tapped.
  */
 export function DisplaySheet({ mangaId, listings, preferred, onChange, onVersions, onClose }: { mangaId: number; listings: MergedName[]; preferred: string | null; onChange: (c: DisplayChoice) => Promise<void>; onVersions: () => Promise<void>; onClose: () => void }) {
   const dialog = useDialog(onClose);
-  const [previews, setPreviews] = useState<Record<string, { sourceName: string | null; description: string; available: boolean }> | null>(null);
+  const [previews, setPreviews] = useState<Record<string, { sourceName: string | null; description: string; tags?: string[]; available: boolean }> | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
@@ -139,12 +140,14 @@ export function DisplaySheet({ mangaId, listings, preferred, onChange, onVersion
   };
   const where = (m: MergedName) => previews?.[m.key]?.sourceName ?? (m.own ? "this source" : "");
   const descChosen = listings.some((m) => m.shows?.description);
-  return (
+  const tagsChosen = listings.some((m) => m.shows?.tags);
+  // On the body, so it covers the phone's tab bar (the series page is its own layer below it).
+  return createPortal(
     <div className="sheetBackdrop" onClick={onClose}>
-      <div ref={dialog} className="sheet tall filterSheet mergeSheet" role="dialog" aria-modal="true" aria-label="Name, cover and description" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialog} className="sheet tall filterSheet mergeSheet" role="dialog" aria-modal="true" aria-label="Name, cover, description and tags" onClick={(e) => e.stopPropagation()}>
         <div className="sheetHandle" aria-hidden="true" />
         <header className="filterSheetHead">
-          <h3>Name, cover &amp; description</h3>
+          <h3>Name, cover, description &amp; tags</h3>
           <button type="button" className="iconBtn" aria-label="Close" onClick={onClose}>×</button>
         </header>
         <p className="muted small">Each one can come from a different listing. Chapters and reading progress aren't affected.</p>
@@ -204,8 +207,34 @@ export function DisplaySheet({ mangaId, listings, preferred, onChange, onVersion
               );
             })}
           </ul>
+          <h4>Tags</h4>
+          <ul className="mergeList pickList" role="radiogroup" aria-label="Tags">
+            <li>
+              <button type="button" role="radio" aria-checked={!tagsChosen} disabled={busy} className={`pickRow ${!tagsChosen ? "on" : ""}`} onClick={() => void choose({ tags: null })}>
+                <span className="pickDot" aria-hidden="true" />
+                <span className="mergeInfo"><strong>Each source's own</strong><span className="muted small">Shows the tags of the source you opened</span></span>
+              </button>
+            </li>
+            {listings.map((m) => {
+              const p = previews?.[m.key];
+              const tags = p?.tags ?? [];
+              const on = tagsChosen && !!m.shows?.tags;
+              return (
+                <li key={`t-${m.key}`}>
+                  <button type="button" role="radio" aria-checked={on} disabled={busy || m.mangaId == null || tags.length === 0} className={`pickRow ${on ? "on" : ""}`} onClick={() => void choose({ tags: m.key })}>
+                    <span className="pickDot" aria-hidden="true" />
+                    <span className="mergeInfo">
+                      <strong>{where(m) || tidyTitle(m.title)}{tags.length > 0 && <span className="muted small"> · {tags.length} tag{tags.length === 1 ? "" : "s"}</span>}</strong>
+                      <span className="muted small pickSnippet">{previews === null ? "Loading…" : tags.length > 0 ? tags.join(", ") : m.mangaId == null || !p?.available ? "Couldn't load this one." : "No tags."}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

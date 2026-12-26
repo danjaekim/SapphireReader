@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { type BakaInfo, type Collection, type MergedName, type SeriesData } from "../api";
 import { tidyTitle } from "../titles";
 import { VersionChip } from "./versions";
@@ -19,7 +20,8 @@ export function ManageSheet({ mangaId, data, baka, dialog, onAdultMark, onVersio
   onMatch: () => void;
   onClose: () => void;
 }) {
-  return (
+  // On the body, so it covers the phone's tab bar (the series page is its own layer below it).
+  return createPortal(
     <div className="sheetBackdrop" onClick={onClose}>
       <div ref={dialog} className="sheet tall filterSheet manageSheet" role="dialog" aria-modal="true" aria-label="Manage series" onClick={(e) => e.stopPropagation()}>
         <div className="sheetHandle" aria-hidden="true" />
@@ -71,7 +73,7 @@ export function ManageSheet({ mangaId, data, baka, dialog, onAdultMark, onVersio
             )}
             <div className="manageActions">
               {(data.mergedWith ?? []).length > 0 && (
-                <button type="button" className="button small secondary" onClick={onDisplay}>Name, cover &amp; description</button>
+                <button type="button" className="button small secondary" onClick={onDisplay}>Name, cover, tags…</button>
               )}
               <button type="button" className="button small secondary" onClick={onMerge}>
                 {(data.mergedWith ?? []).length > 0 ? "Merge another" : "Merge"}
@@ -110,6 +112,7 @@ export function ManageSheet({ mangaId, data, baka, dialog, onAdultMark, onVersio
           </section>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

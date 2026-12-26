@@ -379,7 +379,7 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
     }
   };
   const [editing, setEditing] = useState(false);
-  async function changeMerge(run: () => Promise<{ mergedWith: MergedName[]; title?: string; description?: string | null; about?: SeriesData["about"] }>, done?: string) {
+  async function changeMerge(run: () => Promise<{ mergedWith: MergedName[]; title?: string; description?: string | null; about?: SeriesData["about"]; genre?: string[] }>, done?: string) {
     try {
       const r = await run();
       // The series is shown as its primary listing: take its name (and reload covers, which may have swapped).
@@ -390,13 +390,14 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
           ? {
               ...d,
               mergedWith: r.mergedWith,
-              manga: { ...d.manga, title: main ?? d.manga.title, ...(r.description !== undefined ? { description: r.description ?? "" } : {}) },
+              manga: { ...d.manga, title: main ?? d.manga.title, ...(r.description !== undefined ? { description: r.description ?? "" } : {}), ...(r.genre ? { genre: r.genre } : {}) },
               ...(r.about ? { about: r.about } : {}),
             }
           : d,
       );
       clearPagedCache();
       setAltRun((n) => n + 1);
+      if (r.genre && r.genre.join("|") !== data?.manga.genre.join("|")) setSimilarRun((n) => n + 1); // Similar goes by the tags.
       if (done) toast(done);
     } catch (err) {
       // Say what went wrong (the server's reason, or a failure in updating the page), not just "try again".

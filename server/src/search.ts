@@ -76,12 +76,12 @@ export interface SearchResult {
  */
 let titleAliases = new Map<string, string>();
 /** How each merged series is shown: its primary listing's name and series id (for the cover). */
-let titlePrimaries = new Map<string, { title: string; mangaId: number | null; descMangaId?: number | null }>();
+let titlePrimaries = new Map<string, { title: string; mangaId: number | null; descMangaId?: number | null; tagsMangaId?: number | null }>();
 /** Merged series with a preferred version: canonical key -> the listings (series ids) in that version. */
 let preferredListings = new Map<string, number[]>();
 export function setTitleAliases(
   map: Map<string, string>,
-  primaries: Map<string, { title: string; mangaId: number | null; descMangaId?: number | null }> = new Map(),
+  primaries: Map<string, { title: string; mangaId: number | null; descMangaId?: number | null; tagsMangaId?: number | null }> = new Map(),
   preferred: Map<string, number[]> = new Map(),
 ): void {
   titleAliases = map;
@@ -102,6 +102,11 @@ export function primaryCover(title: string): number | null {
 /** The series whose description a merged series is shown with, if one was chosen. */
 export function primaryDescription(title: string): number | null {
   return titlePrimaries.get(normalizeTitle(title))?.descMangaId ?? null;
+}
+
+/** The series whose tags a merged series has, if one was chosen. */
+export function chosenTagsFrom(title: string): number | null {
+  return titlePrimaries.get(normalizeTitle(title))?.tagsMangaId ?? null;
 }
 
 /** The normalized key a title is matched by, with merges applied. */

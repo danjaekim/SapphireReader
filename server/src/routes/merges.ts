@@ -1,14 +1,16 @@
-import { displayTitle, listSources, type MangaDetails, normalizeTitle, primaryDescription, rawTitleKey, type SeriesGroup, setTitleAliases } from "../search.js";
-import { parseDescription } from "../description.js";
+import { chosenTagsFrom, displayTitle, listSources, type MangaDetails, normalizeTitle, primaryDescription, rawTitleKey, type SeriesGroup, setTitleAliases } from "../search.js";
+import { type About, parseDescription } from "../description.js";
 import { pairKey, shownKey, splitVersion, suggestMerges } from "../mergehints.js";
+import { canonKey } from "../genres.js";
 import { looksCluttered } from "../titles.js";
 import type { AppContext } from "./context.js";
 
 export interface Merges {
   refreshAliases: () => void;
-  mergedWith: (title: string) => { key: string; title: string; mangaId: number | null; version: string | null; canon: boolean; own: boolean; primary: boolean; shows: { title: boolean; cover: boolean; description: boolean; }; }[];
+  mergedWith: (title: string) => { key: string; title: string; mangaId: number | null; version: string | null; canon: boolean; own: boolean; primary: boolean; shows: { title: boolean; cover: boolean; description: boolean; tags: boolean; }; }[];
   sameVersion: (a: string | null | undefined, b: string | null | undefined) => boolean;
   shownDescription: (manga: MangaDetails) => Promise<string | null>;
+  shownAbout: (manga: MangaDetails) => Promise<{ description: string | null; about: About; genre: string[] }>;
   preferredVersionFor: (title: string, ids: number[]) => string | null;
   splitSame: (selfTitle: string, groups: SeriesGroup[]) => { groups: SeriesGroup[]; sameSeries: { mangaId: number; title: string; sourceName: string; label: string | null; selfLabel: string | null }[] };
 }
@@ -35,11 +37,12 @@ export function mergesRoutes(ctx: AppContext): Merges {
       canon: n.key === canon,
       own: n.key === own,
       primary: n.title === (shown?.title ?? all[0]?.title),
-      // Where the name, the cover and the description each come from (description: only when one was chosen).
+      // Where the name, cover, description and tags each come from (the last two: only when one was chosen).
       shows: {
         title: n.title === (shown?.title ?? all[0]?.title),
         cover: n.mangaId !== null && n.mangaId === (shown?.mangaId ?? all[0]?.mangaId),
         description: shown?.descMangaId != null && n.mangaId === shown.descMangaId,
+        tags: shown?.tagsMangaId != null && n.mangaId === shown.tagsMangaId,
       },
     }));
   }
@@ -66,6 +69,24 @@ export function mergesRoutes(ctx: AppContext): Merges {
       if (other?.description?.trim()) return other.description;
     }
     return manga.description;
+  }
+  /** Every tag a listing carries: the source's own, then ones only its description names. */
+  function tagsOf(manga: MangaDetails): string[] {
+    const have = new Set(manga.genre.map(canonKey));
+    return [...manga.genre, ...parseDescription(manga.description, manga.title).tags.filter((t) => !have.has(canonKey(t)))];
+  }
+  /** The description and tags to show. Tags chosen from a listing replace this one's, the ones in its description included. */
+  async function shownAbout(manga: MangaDetails): Promise<{ description: string | null; about: About; genre: string[] }> {
+    const from = chosenTagsFrom(manga.title);
+    const [description, source] = await Promise.all([
+      shownDescription(manga).catch(() => manga.description),
+      from === null ? null : from === manga.id ? manga : ctx.series.detailsFor(from).catch(() => null),
+    ]);
+    const about = parseDescription(description, manga.title);
+    // When that listing can't be read (or has none any more), what it was last seen with.
+    const live = source ? tagsOf(source) : [];
+    const chosen = live.length > 0 ? live : from === null ? [] : (store.seriesTags(from) ?? []);
+    return chosen.length > 0 ? { description, about: { ...about, tags: [] }, genre: chosen } : { description, about, genre: manga.genre };
   }
   /**
    * Hands search grouping the merges, how each merged series is shown, and which of its listings are in the
@@ -134,21 +155,28 @@ export function mergesRoutes(ctx: AppContext): Merges {
     mergesChanged();
     return { mergedWith: mergedWith(manga.title), title: displayTitle(manga.title) };
   });
-  // Choose where a merged series takes its name, cover and description from (each from any of its listings).
-  app.put<{ Params: { id: string }; Body: { title?: unknown; cover?: unknown; description?: unknown } }>("/api/manga/:id/merge/display", async (req, reply) => {
+  // Choose where a merged series takes its name, cover, description and tags from (each from any of its listings).
+  app.put<{ Params: { id: string }; Body: { title?: unknown; cover?: unknown; description?: unknown; tags?: unknown } }>("/api/manga/:id/merge/display", async (req, reply) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id < 0) return reply.code(400).send({ error: "Bad id." });
     const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
-    const pick = { title: str(req.body?.title), cover: str(req.body?.cover), description: req.body?.description === null ? null : str(req.body?.description) };
-    if (pick.title === undefined && pick.cover === undefined && pick.description === undefined) return reply.code(400).send({ error: "Nothing to change." });
+    const orOwn = (v: unknown) => (v === null ? null : str(v));
+    const pick = { title: str(req.body?.title), cover: str(req.body?.cover), description: orOwn(req.body?.description), tags: orOwn(req.body?.tags) };
+    if (Object.values(pick).every((v) => v === undefined)) return reply.code(400).send({ error: "Nothing to change." });
     const manga = await ctx.series.detailsFor(id).catch(() => null);
     if (!manga) return reply.code(502).send({ error: "Couldn't read this series from its source." });
+    if (pick.tags) {
+      // The Library and For you read tags from what's remembered, so make sure this listing's are.
+      const from = mergedWith(manga.title).find((m) => m.key === pick.tags)?.mangaId;
+      const tags = from == null ? [] : tagsOf(await ctx.series.detailsFor(from).catch(() => ({ ...manga, genre: [], description: null })));
+      if (tags.length === 0) return reply.code(400).send({ error: "That listing has no tags." });
+      store.recordSeriesTags(from!, tags);
+    }
     store.setDisplay(normalizeTitle(manga.title), pick);
     mergesChanged();
-    const description = await shownDescription(manga);
-    return { mergedWith: mergedWith(manga.title), title: displayTitle(manga.title), description, about: parseDescription(description, manga.title) };
+    return { mergedWith: mergedWith(manga.title), title: displayTitle(manga.title), ...(await shownAbout(manga)) };
   });
-  // A look at each listing's description (and which source it's from) for the edit sheet.
+  // A look at each listing's description and tags (and which source it's from) for the edit sheet.
   app.get<{ Params: { id: string } }>("/api/manga/:id/merge/previews", async (req, reply) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id < 0) return reply.code(400).send({ error: "Bad id." });
@@ -158,7 +186,7 @@ export function mergesRoutes(ctx: AppContext): Merges {
       mergedWith(manga.title).map(async (m) => {
         const d = m.mangaId !== null ? await ctx.series.detailsFor(m.mangaId).catch(() => null) : null;
         const text = d ? parseDescription(d.description, d.title).body.replace(/\s+/g, " ").trim() : "";
-        return { key: m.key, sourceName: d?.sourceName ?? null, description: text.length > 240 ? `${text.slice(0, 237).trimEnd()}…` : text, available: d !== null };
+        return { key: m.key, sourceName: d?.sourceName ?? null, description: text.length > 240 ? `${text.slice(0, 237).trimEnd()}…` : text, tags: d ? tagsOf(d) : [], available: d !== null };
       }),
     );
     return { items };
@@ -253,5 +281,5 @@ export function mergesRoutes(ctx: AppContext): Merges {
     return { ok: true };
   });
 
-  return { refreshAliases, mergedWith, sameVersion, shownDescription, preferredVersionFor, splitSame };
+  return { refreshAliases, mergedWith, sameVersion, shownDescription, shownAbout, preferredVersionFor, splitSame };
 }

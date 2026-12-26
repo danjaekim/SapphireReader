@@ -353,8 +353,8 @@ export interface MergedName {
   /** The listing's series id (null for an old merge that didn't record it). */
   mangaId?: number | null;
   version?: string | null;
-  /** Which listing the name, the cover and the description are taken from. */
-  shows?: { title: boolean; cover: boolean; description: boolean };
+  /** Which listing the name, cover, description and tags are taken from. */
+  shows?: { title: boolean; cover: boolean; description: boolean; tags?: boolean };
 }
 type Merged = { mergedWith: MergedName[] };
 export interface DisplayChoice {
@@ -362,9 +362,11 @@ export interface DisplayChoice {
   cover?: string;
   /** A listing's key, or null for the opened series' own description. */
   description?: string | null;
+  /** The same for the tags. */
+  tags?: string | null;
 }
 export const setDisplay = (mangaId: number, choice: DisplayChoice) =>
-  send("PUT", `/api/manga/${mangaId}/merge/display`, choice) as Promise<Merged & { title: string; description: string | null; about: SeriesData["about"] }>;
+  send("PUT", `/api/manga/${mangaId}/merge/display`, choice) as Promise<Merged & { title: string; description: string | null; about: SeriesData["about"]; genre: string[] }>;
 export const setVersion = (mangaId: number, label: string | null) => send("PUT", `/api/manga/${mangaId}/version`, { label }) as Promise<{ version: string | null }>;
 export const setPreferredVersion = (mangaId: number, label: string | null) =>
   send("PUT", `/api/manga/${mangaId}/preferred-version`, { label }) as Promise<{ preferredVersion: string | null }>;
@@ -390,7 +392,7 @@ export const setMangaBaka = (mangaId: number, mbId: number | null) => send("PUT"
 export const autoMangaBaka = (mangaId: number) => send("DELETE", `/api/manga/${mangaId}/mangabaka`) as Promise<BakaInfo>;
 export const searchMangaBaka = (q: string) => getJson<{ hits: BakaHit[] }>(`/api/mangabaka/search?q=${encodeURIComponent(q)}`);
 export const mergePreviews = (mangaId: number) =>
-  getJson<{ items: { key: string; sourceName: string | null; description: string; available: boolean }[] }>(`/api/manga/${mangaId}/merge/previews`);
+  getJson<{ items: { key: string; sourceName: string | null; description: string; tags?: string[]; available: boolean }[] }>(`/api/manga/${mangaId}/merge/previews`);
 /** A listing's own cover, even when it's part of a merged series that shows another one. */
 export const rawThumbnailUrl = (mangaId: number) => `/api/manga/${mangaId}/thumbnail?raw=1&w=160`;
 export const mergeTitle = (mangaId: number, title: string, otherId?: number) => send("POST", `/api/manga/${mangaId}/merge`, { title, mangaId: otherId }) as Promise<Merged>;

@@ -124,10 +124,9 @@ export function similarRoutes(ctx: AppContext): Similar {
       const selfAdult = await ctx.sources.adultFor(manga.sourceId, manga.title).catch(() => false);
       const selfExplicit = self?.contentRating ? EXPLICIT.has(self.contentRating) : selfAdult;
       const selfKey = normalizeTitle(manga.title);
-      const description = await ctx.merges.shownDescription(manga).catch(() => manga.description);
-      const about = parseDescription(description, manga.title);
+      const { about, genre } = await ctx.merges.shownAbout(manga);
       // Primary tags, split by where they can be matched: the sites' genres, MangaBaka's tags, or a parody/group/character name.
-      const genreNames = new Map([...manga.genre, ...(about.tags ?? [])].map((g) => [canonKey(g), g] as const));
+      const genreNames = new Map([...genre, ...(about.tags ?? [])].map((g) => [canonKey(g), g] as const));
       const primaryGenres = primary.filter((t) => genreNames.has(canonKey(t))).map((t) => genreNames.get(canonKey(t))!);
       const primaryLower = new Set(primary.map((t) => t.toLowerCase()));
       const selfImportance = ctx.taste.importanceFor(manga.title).importance;
@@ -136,7 +135,7 @@ export function similarRoutes(ctx: AppContext): Similar {
         const prim = primaryGenres.length > 0 ? await primaryBrowse(config, manga.title, primaryGenres, { fetchImpl, onResult: report, scope, selfId: id, boost }) : null;
         if (prim && prim.groups.length > 0) return { groups: prim.groups, basedOn: prim.matchedAll ? primaryGenres : prim.subsets[0].tags, prim };
         // No primary genres, or nothing at all found with them: the automatic pick.
-        const auto = await similarTo(config, manga.title, manga.genre, {
+        const auto = await similarTo(config, manga.title, genre, {
           fetchImpl,
           onResult: report,
           scope,

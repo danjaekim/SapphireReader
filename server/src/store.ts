@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import { normalizeTitle } from "./search.js";
+import { chosenTagsFrom, normalizeTitle } from "./search.js";
 
 export interface LibraryEntry {
   mangaId: number;
@@ -350,6 +350,12 @@ export class Store {
     try {
       // Which listing's description a merged series shows (null: the opened series' own).
       this.db.exec("ALTER TABLE title_primary ADD COLUMN desc_manga_id INTEGER");
+    } catch {
+      // already there
+    }
+    try {
+      // Which listing's tags a merged series has (null: each listing's own).
+      this.db.exec("ALTER TABLE title_primary ADD COLUMN tags_manga_id INTEGER");
     } catch {
       // already there
     }
@@ -898,15 +904,15 @@ export class Store {
     return this.canonOf(canonKey)?.title ?? null;
   }
 
-  /** How each merged series is shown: canonical key -> its name, the series whose cover it uses, and (if chosen) whose description. */
-  titlePrimaries(): Map<string, { title: string; mangaId: number | null; descMangaId: number | null }> {
-    const out = new Map<string, { title: string; mangaId: number | null; descMangaId: number | null }>();
+  /** How each merged series is shown: canonical key -> its name, the series whose cover it uses, and (if chosen) whose description and tags. */
+  titlePrimaries(): Map<string, { title: string; mangaId: number | null; descMangaId: number | null; tagsMangaId: number | null }> {
+    const out = new Map<string, { title: string; mangaId: number | null; descMangaId: number | null; tagsMangaId: number | null }>();
     const keys = this.db.prepare("SELECT DISTINCT canon_key FROM title_alias").all() as { canon_key: string }[];
-    const get = this.db.prepare("SELECT title, manga_id, desc_manga_id FROM title_primary WHERE canon_key = ?");
+    const get = this.db.prepare("SELECT title, manga_id, desc_manga_id, tags_manga_id FROM title_primary WHERE canon_key = ?");
     for (const { canon_key } of keys) {
-      const p = get.get(canon_key) as { title: string; manga_id: number | null; desc_manga_id: number | null } | undefined;
+      const p = get.get(canon_key) as { title: string; manga_id: number | null; desc_manga_id: number | null; tags_manga_id: number | null } | undefined;
       const c = p ? { title: p.title, mangaId: p.manga_id ?? null } : this.canonOf(canon_key);
-      if (c) out.set(canon_key, { ...c, descMangaId: p?.desc_manga_id ?? null });
+      if (c) out.set(canon_key, { ...c, descMangaId: p?.desc_manga_id ?? null, tagsMangaId: p?.tags_manga_id ?? null });
     }
     return out;
   }
@@ -918,17 +924,18 @@ export class Store {
   }
 
   /**
-   * Chooses, separately, which listing a merged series takes its name, its cover and its description from
-   * (each given as a listing's key; `description: null` goes back to the opened series' own).
+   * Chooses, separately, which listing a merged series takes its name, its cover, its description and its
+   * tags from (each given as a listing's key; null for the last two goes back to the opened series' own).
    */
-  setDisplay(canonKey: string, pick: { title?: string; cover?: string; description?: string | null }): void {
+  setDisplay(canonKey: string, pick: { title?: string; cover?: string; description?: string | null; tags?: string | null }): void {
     const all = this.listings(canonKey);
     const find = (k: string) => all.find((n) => n.key === k) ?? null;
-    const row = this.db.prepare("SELECT title, manga_id, desc_manga_id FROM title_primary WHERE canon_key = ?").get(canonKey) as { title: string; manga_id: number | null; desc_manga_id: number | null } | undefined;
-    const base = row ?? { ...(this.canonOf(canonKey) ?? { title: "", mangaId: null }), manga_id: this.canonOf(canonKey)?.mangaId ?? null, desc_manga_id: null };
+    const row = this.db.prepare("SELECT title, manga_id, desc_manga_id, tags_manga_id FROM title_primary WHERE canon_key = ?").get(canonKey) as { title: string; manga_id: number | null; desc_manga_id: number | null; tags_manga_id: number | null } | undefined;
+    const base = row ?? { ...(this.canonOf(canonKey) ?? { title: "", mangaId: null }), manga_id: this.canonOf(canonKey)?.mangaId ?? null, desc_manga_id: null, tags_manga_id: null };
     let title = base.title;
     let cover = base.manga_id;
     let desc = base.desc_manga_id;
+    let tags = base.tags_manga_id;
     if (pick.title !== undefined) {
       const n = find(pick.title);
       if (n) title = n.title;
@@ -938,12 +945,13 @@ export class Store {
       if (n) cover = n.mangaId;
     }
     if (pick.description !== undefined) desc = pick.description === null ? null : find(pick.description)?.mangaId ?? desc;
+    if (pick.tags !== undefined) tags = pick.tags === null ? null : find(pick.tags)?.mangaId ?? tags;
     if (!title) return;
     this.db
       .prepare(
-        "INSERT INTO title_primary (canon_key, title, manga_id, desc_manga_id) VALUES (?, ?, ?, ?) ON CONFLICT(canon_key) DO UPDATE SET title = excluded.title, manga_id = excluded.manga_id, desc_manga_id = excluded.desc_manga_id",
+        "INSERT INTO title_primary (canon_key, title, manga_id, desc_manga_id, tags_manga_id) VALUES (?, ?, ?, ?, ?) ON CONFLICT(canon_key) DO UPDATE SET title = excluded.title, manga_id = excluded.manga_id, desc_manga_id = excluded.desc_manga_id, tags_manga_id = excluded.tags_manga_id",
       )
-      .run(canonKey, title, cover, desc);
+      .run(canonKey, title, cover, desc, tags);
   }
 
   /** Shows a merged series as one of its listings (name and cover). */
@@ -984,11 +992,11 @@ export class Store {
     this.db.prepare("DELETE FROM title_alias WHERE alias_key = ?").run(aliasKey);
     if (!row) return;
     const left = this.db.prepare("SELECT 1 FROM title_alias WHERE canon_key = ? LIMIT 1").get(row.canon_key);
-    const primary = this.db.prepare("SELECT title, manga_id, desc_manga_id FROM title_primary WHERE canon_key = ?").get(row.canon_key) as
-      | { title: string; manga_id: number | null; desc_manga_id: number | null }
+    const primary = this.db.prepare("SELECT title, manga_id, desc_manga_id, tags_manga_id FROM title_primary WHERE canon_key = ?").get(row.canon_key) as
+      | { title: string; manga_id: number | null; desc_manga_id: number | null; tags_manga_id: number | null }
       | undefined;
     // No merges left, or the display used the listing that's gone: back to the canonical listing.
-    const usedIt = primary && (primary.title === row.alias_title || (row.alias_manga_id !== null && (primary.manga_id === row.alias_manga_id || primary.desc_manga_id === row.alias_manga_id)));
+    const usedIt = primary && (primary.title === row.alias_title || (row.alias_manga_id !== null && (primary.manga_id === row.alias_manga_id || primary.desc_manga_id === row.alias_manga_id || primary.tags_manga_id === row.alias_manga_id)));
     if (!left || usedIt) this.db.prepare("DELETE FROM title_primary WHERE canon_key = ?").run(row.canon_key);
   }
 
@@ -1140,6 +1148,13 @@ export class Store {
   seriesTags(mangaId: number): string[] | null {
     const row = this.db.prepare("SELECT tags FROM series_tags WHERE manga_id = ?").get(mangaId) as { tags: string } | undefined;
     return row ? (JSON.parse(row.tags) as string[]) : null;
+  }
+
+  /** A series' tags as shown: a merged series can take them from one of its listings; otherwise its own. */
+  private shownTags(title: string, own: string[]): string[] {
+    const from = chosenTagsFrom(title);
+    const chosen = from === null ? null : this.seriesTags(from);
+    return chosen?.length ? chosen : own;
   }
 
   private tagStatsCache: { total: number; counts: Map<string, number> } | null = null;
@@ -1542,6 +1557,7 @@ export class Store {
     for (const r of rows) {
       let tags = JSON.parse(r.genres) as string[];
       if (tags.length === 0) tags = this.seriesTags(r.id) ?? [];
+      tags = this.shownTags(r.title, tags);
       if (tags.length === 0) continue;
       const started = r.lastRead !== null || r.readCount > 0;
       const base = started ? 2 + Math.min(2, Math.log2(1 + r.readCount) / 3) : 1;
@@ -1557,8 +1573,8 @@ export class Store {
         have.weight += 3;
         continue;
       }
-      const tags = this.seriesTags(r.id);
-      if (!tags || tags.length === 0) continue;
+      const tags = this.shownTags(r.title, this.seriesTags(r.id) ?? []);
+      if (tags.length === 0) continue;
       out.push({ mangaId: r.id, title: r.title, tags, weight: 4 });
       seen.add(r.id);
     }
@@ -1572,8 +1588,8 @@ export class Store {
       .all(adult ? 1 : 0) as { id: number; title: string; readCount: number; lastRead: string | null }[];
     for (const r of extra) {
       if (seen.has(r.id)) continue;
-      const tags = this.seriesTags(r.id);
-      if (!tags || tags.length === 0) continue;
+      const tags = this.shownTags(r.title, this.seriesTags(r.id) ?? []);
+      if (tags.length === 0) continue;
       out.push({ mangaId: r.id, title: r.title, tags, weight: 1.5 * recency(r.lastRead) });
     }
     // One series counts once, however many listings of it you have (sources, merged names): at its strongest
@@ -1826,7 +1842,7 @@ export class Store {
         readThrough: Number.isFinite(lastDone) ? Math.floor(lastDone + 1e-3) : null,
         unread: row.checked_at ? numbered.filter((n) => n > lastDone).length : null,
         categories: shelves.get(mangaId) ?? [],
-        genres: JSON.parse(row.genres as string) as string[],
+        genres: this.shownTags(row.title as string, JSON.parse(row.genres as string) as string[]),
         updatedAt: (key && lastUpdate.get(key)) || null,
       };
     });

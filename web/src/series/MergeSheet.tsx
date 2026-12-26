@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { type FormEvent, useEffect, useState } from "react";
 import { search as searchSources, series, type SeriesGroup, thumbnailUrl } from "../api";
 import { tidyTitle } from "../titles";
@@ -56,7 +57,8 @@ export function MergeSheet({ title, selfIds, selfTitles, onPick, onClose }: { ti
       setBusy(false);
     }
   };
-  return (
+  // On the body, so it covers the phone's tab bar (the series page is its own layer below it).
+  return createPortal(
     <div className="sheetBackdrop" onClick={onClose}>
       <div ref={dialog} className="sheet tall filterSheet mergeSheet" role="dialog" aria-modal="true" aria-label="Merge with another listing" onClick={(e) => e.stopPropagation()}>
         <div className="sheetHandle" aria-hidden="true" />
@@ -90,6 +92,7 @@ export function MergeSheet({ title, selfIds, selfTitles, onPick, onClose }: { ti
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

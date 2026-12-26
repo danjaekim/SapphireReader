@@ -36,7 +36,7 @@ function scanlators(d: SeriesData): string[] {
 /**
  * The two listings side by side before merging: covers, chapters, who scanlates them, the blurb and a page
  * from the same chapter in each, so you can see which is cleaner or uncensored. You pick which one becomes
- * main and set each one's version label; name, cover and description can still be mixed later in Manage.
+ * main and set each one's version label; name, cover, description and tags can still be mixed later in Manage.
  */
 export function CompareSheet({ a, b, onMerged, onClose }: { a: CompareSide; b: CompareSide; onMerged: (mainId: number) => void; onClose: () => void }) {
   const sides = [a, b];
@@ -210,7 +210,7 @@ export function CompareSheet({ a, b, onMerged, onClose }: { a: CompareSide; b: C
                   </>
                 )}
               </div>
-              <p className="muted small">The main listing gives the series its name, cover and description; you can mix those later under Manage. Reading carries across either way.</p>
+              <p className="muted small">The main listing gives the series its name and cover; you can mix those, the description and the tags later under Manage. Reading carries across either way.</p>
             </>
           )}
         </div>

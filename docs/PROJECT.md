@@ -181,7 +181,7 @@ not contain anything asynchronous. Use `store.libraryItem(id)` for one series; `
 | `anilist_meta`, `mu_meta` | Cached AniList and MangaUpdates ratings. |
 | `mb_links` | MangaBaka entry per title key (`mb_id` null = not found), `manual` flag, cached series JSON (`data`), `fetched_at`. |
 | `tracker_links` | AniList links per series. |
-| `title_alias`, `title_primary` | Manual merges (alias key → canonical key, with listing ids) and how a merged series is shown (name, cover listing, description listing). |
+| `title_alias`, `title_primary` | Manual merges (alias key → canonical key, with listing ids) and how a merged series is shown (name, cover listing, description listing, tags listing). |
 | `adult_passkeys` | Passkeys that can unlock 18+ mode: credential id, public key, signature counter, transports, name. Public keys only. |
 | `merge_dismissed` | Suggested-merge pairs answered "Not the same" (`pair` = sorted title keys), never suggested again. |
 | `listing_versions`, `version_prefs` | Version labels per listing (Uncensored, Censored…) and the preferred version per series. |
@@ -598,9 +598,13 @@ source's current latest. Separate from move offers (§5.7), which still search a
   failed with "Couldn't change that"). The series page's merge-change toast now says the real reason. The real cause of that failure was Fastify's default
   100-character limit on path parameters: the unmerge URL carries the listing's name key, and long doujin
   titles went over it (414 shown as "Bad Request"), so the server is built with `maxParamLength: 1000`.
-- **Display choice** (`title_primary`): name, cover and description can each come from any merged
-  listing (Edit name, cover & description sheet). The description is read live from the chosen
-  listing (falls back to the opened one's). Unmerging a listing the display used resets the display.
+- **Display choice** (`title_primary`): name, cover, description and tags (Dan, Dec 26) can each come from any merged
+  listing (Manage > "Name, cover, tags…"). The description is read live from the chosen
+  listing (falls back to the opened one's). Chosen tags (`tags_manga_id`, `chosenTagsFrom`, `shownAbout`) replace the opened
+  listing's everywhere the series' own tags count: its page, Similar, the Library's filters and For you. They're the listing's own tags plus
+  ones its description names; parodies, characters and the like stay with the description. Each listing's own tags stay stored as they were,
+  so "Each source's own" undoes it at once. Hidden tags still go by each listing's own.
+  The series page's sheets are portaled to the body: inside the page they sat under the phone's tab bar. Unmerging a listing the display used resets the display.
   Covers redirect to the chosen listing (`?raw=1` skips that for previews).
 - **Suggested merges** (`mergehints.ts`, `GET /api/merge-suggestions`, `POST /api/merge-suggestions/dismiss
   {key} | {a, b}`): from every known listing (`knownListings`: opened, library, seen together), pairs that

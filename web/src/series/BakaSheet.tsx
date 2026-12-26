@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { type FormEvent, useEffect, useState } from "react";
 import { type BakaHit, type BakaInfo, searchMangaBaka } from "../api";
 import { useDialog } from "../useDialog";
@@ -32,7 +33,8 @@ export function BakaSheet({ title, current, onPick, onAuto, onClose }: { title: 
     }
   };
   const manual = current?.match?.manual || current?.status === "none-manual";
-  return (
+  // On the body, so it covers the phone's tab bar (the series page is its own layer below it).
+  return createPortal(
     <div className="sheetBackdrop" onClick={onClose}>
       <div ref={dialog} className="sheet tall filterSheet mergeSheet" role="dialog" aria-modal="true" aria-label="MangaBaka entry" onClick={(e) => e.stopPropagation()}>
         <div className="sheetHandle" aria-hidden="true" />
@@ -71,6 +73,7 @@ export function BakaSheet({ title, current, onPick, onAuto, onClose }: { title: 
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

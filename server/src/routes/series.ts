@@ -2,7 +2,6 @@ import { type ChapterInfo, displayTitle, type EngineSource, fetchChapterList, fe
 import { RecentMap } from "../recent.js";
 import { oneCopyEach } from "../copies.js";
 import type { FastifyRequest } from "fastify";
-import { parseDescription } from "../description.js";
 import { type AppContext, LockedError, LATEST_TTL_MS } from "./context.js";
 
 export interface Series {
@@ -205,7 +204,7 @@ export function seriesRoutes(ctx: AppContext): Series {
    * time (no source site involved), which skips the bookkeeping the live answer does.
    */
   async function seriesPayload(req: FastifyRequest, id: number, manga: MangaDetails, chapters: ChapterInfo[], live: boolean) {
-    const description = await ctx.merges.shownDescription(manga).catch(() => manga.description);
+    const { description, about, genre } = await ctx.merges.shownAbout(manga);
     const adultSource = await ctx.sources.adultSourceOf(manga.sourceId);
     const mark = store.adultMark(manga.title);
     const adult = mark ?? adultSource;
@@ -224,9 +223,9 @@ export function seriesRoutes(ctx: AppContext): Series {
     } else syncReading(id, chapters);
     return {
       // Shown under a merged series' primary name; the source's own name stays in sourceTitle.
-      manga: { ...manga, title: displayTitle(manga.title), description },
+      manga: { ...manga, title: displayTitle(manga.title), description, genre },
       sourceTitle: manga.title,
-      about: parseDescription(description, manga.title),
+      about,
       adult,
       adultSource,
       markedAdult: mark === true,
