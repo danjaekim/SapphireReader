@@ -121,7 +121,8 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | `collections.ts` | Doujin collections from names alone: `readTitle` (name → base + part), `relatedTo`, `placeOf` (label → order), `slotsOf` (reading order, copies sharing a spot), `nextSlot`. |
 | `mangabaka.ts` | MangaBaka client on the **v1** API (`search`, `series`, `similar`, `byTag`) (v2 records have no tags and no plain title; verified live Nov 23) (spaced calls: search 2.5s apart, others 0.5s), tolerant parsing of `tags_v2` (name, path, weight, genre, spoiler), content rating, provider ids; `findOnBaka` matching. |
 | `covers.ts` | `CoverCache`: small WebP copies of covers (through `sharp`), kept on disk. |
-| `answers.ts` | `AnswerCache`: keeps Search, genre and Discover lists for a few minutes. |
+| `gather.ts` | Asking many sources for a page: `gather` (hands over what's there after a moment), `sourcePage` (one source's list and whether it has more), `Trail` (skips sources that failed or ran out on later pages). |
+| `answers.ts` | `AnswerCache`: keeps Search, genre and Discover lists for a few minutes; hands out a list's first part while slow sources are still out. |
 | `recent.ts` | `RecentMap`: a Map that keeps only the entries used last (chapter lists: 400 series). |
 | `updater.ts`, `engineupdate.ts` | "Is a newer version out?" for the app (GHCR digests + commits) and the engine (GitHub releases); asking Watchtower to update. |
 | `extensions.ts` | Install/update/remove extensions through the engine. |
@@ -147,7 +148,8 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | `Results.tsx` | The card grid used everywhere (lazy chapter lookups for near-screen cards, ratings badge, add-to-library, Not interested, Select mode). |
 | `FilterBar.tsx`, `SortSelect.tsx`, `genres.ts` | Sticky filter bar: tabs, genre sheet, source sheet, sort. |
 | `libraryCheck.ts` | `useLibraryCheck`: starts a check for new chapters and follows its progress (Library, Updates). |
-| `usePaged.ts` | Paged loading with an in-memory cache that restores lists and scroll on Back (`clearPagedCache`), one-page-ahead prefetch and background cover warming (`warmCovers`). |
+| `usePaged.ts` | Paged loading with an in-memory cache that restores lists and scroll on Back (`clearPagedCache`), one-page-ahead prefetch, and `mergeLate` (slow sources' series slotted in below what's on screen). |
+| `coverload.ts` | Which covers the browser loads when: ones near the screen first (`useCoverTurn`), the next page's when those are done (`warmCovers`). |
 | `shared.ts` | Library id cache and toggle, ratings batching, hidden-adult checks (`useHiddenAdult`, `resetHiddenCache`). |
 | `useDialog.ts` | Focus and Escape for every dialog. A new dialog puts its ref on the `role="dialog"` element. |
 | `icons.tsx` | The line icons (menu, tab bar, search, theme, lock, shelf delete, phone saving). Typed marks such as ✓ ★ ♥ ✕ stay as text. |
@@ -368,13 +370,36 @@ matching them.
 nothing was found; at most 60 lists. 18+ marks are applied each time a list is served, and hidden tags after that by the
 page (`/api/classify`). Changing marks, merges, versions, sources or extensions forgets them all. For you has its own (§5.5).
 
+**Slow sources don't hold a page up** (Dec 26, `gather.ts`; Dan: "is it slow because we're waiting for all of them?"
+Yes: every page took as long as the slowest source, so one dead source cost 8 to 10 s per page). Every source is still
+asked at once, with the same caps (8 s Search, 10 s Discover and genres), but `/api/search`, `/api/browse` and
+`/api/discover` answer after 1.2 s if 12 series are in, or after 3 s with whatever is in, marked `partial` with how many
+sources are still out (`waiting`, shown in the line over the grid). The page then asks for the same address with `full=1`, which
+waits for the rest and shares the same requests. Late series are slotted in where they'd have been, but never above or
+between the cards on screen (`mergeLate`). When every source is quick there's one answer, as before.
+- **Later pages ask fewer sources**: one that failed or said it has no next page is skipped for the rest of that list
+  (`Trail`; page 1 always asks everyone again). When nobody has more, the answer says `more: false` and the list ends.
+- Top rated and Most popular first show with the AniList scores known within 1.2 s; the full answer waits up to 8 s for
+  the rest, and scores that come later are kept for next time.
+- 18+ Discover shows its own sources' series without waiting for the mixed sources' to be checked.
+- The plain-text fallback for genres is only used when the list never had a genre match (it used to pad the end).
+
+**Covers ahead of time**: as each source answers, the server starts fetching those covers (`routes/covers.ts` `warm`: 12 at once,
+4 per site, in display order), so they're on the NAS before cards ask. In the browser, only covers near the screen are
+requested, and one that scrolls away before arriving is dropped (`coverload.ts`): plain http allows six requests at a time,
+so the visible ones used to queue behind everything scrolled past. Chapter lookups start once a card has stayed near the
+screen for half a second, 4 at a time over https and 2 over plain http.
+
+Measured on ten made-up sources (0.35 to 3.5 s, two dead; Dec 26): first cards 8 to 10 s before, 1.4 s after; first
+screen's covers 13 to 14.5 s before, about 2.4 s after. Not measured on Dan's NAS.
+
 Loading more (Search and Discover grids; Dan, Nov 24: "load more is slow", both the next page and its
-covers). A page waits on every source it asks (10 s cap each), then AniList ranking, so `usePaged` asks for
+covers): `usePaged` asks for
 the next page as soon as the current one is shown and holds it; scrolling within 2.5 screens of the end
 (`rootMargin: 0 0 250% 0`, was 600px) appends it, usually at once, and asks for the one after. Costs one
 extra page request per list opened even if you never scroll. When a page arrives (page 1 too) its covers
-are loaded in the background (`warmCovers`: low priority, 4 at a time, each URL once per tab), so they're
-in the browser cache before their cards are near. Skeleton cards stand at the end of the
+are loaded in the background (`warmCovers`: low priority, 4 at a time, each URL once per tab, only while no cover on
+screen is still loading). Skeleton cards stand at the end of the
 grid while more exist, and covers fade in over their placeholder instead of drawing in pieces.
 The next-page placeholders sit in the grid itself (`SkeletonCard`), counted from the grid's measured column
 count so they finish the last partial row and add one more row; a cover still loading shimmers in its card
@@ -928,6 +953,8 @@ Keep this list current: add items when they come up, remove them when done or dr
 - Status filter (needs per-series lookups).
 
 **Not yet verified against live sources**
+- Faster Search and Discover (Dec 26): measured on made-up slow and dead sources. How much Dan's NAS gains, and whether every
+  extension reports its last page correctly (one that wrongly says "no more" would end early), isn't known.
 - Author search filled in from the engine's stored authors (Dec 26): the query matches the engine's code, but only ran on a fake engine.
 - Doujin collections (Dec 26): tested on made-up titles, a fake engine and in Playwright. How well Dan's sources answer a search for
   an artist's or circle's name isn't known; where they answer poorly, collections have gaps. Dragging not tried on an iPhone.

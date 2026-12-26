@@ -15,14 +15,22 @@ interface Listing {
  * the same moment share one. Nothing found and errors aren't remembered.
  */
 export class AnswerCache {
-  private readonly entries = new RecentMap<string, { until: number; value: Promise<Listing> }>(60);
+  private readonly entries = new RecentMap<string, { until: number; value: Promise<Listing>; early: Promise<Listing> }>(60);
 
-  get<T extends Listing>(key: unknown[], ask: () => Promise<T>): Promise<T> {
+  /**
+   * `ask` may hand what's there so far to `early` while slow sites are still out; whoever asked with
+   * `full: false` then gets that, and the whole answer by asking again with `full: true`.
+   */
+  get<T extends Listing>(key: unknown[], ask: (early: (partial: T | Promise<T>) => void) => Promise<T>, full = true): Promise<T> {
     const k = JSON.stringify(key);
+    const answer = (e: { value: Promise<Listing>; early: Promise<Listing> }) => (full ? e.value : Promise.race([e.value, e.early])) as Promise<T>;
     const have = this.entries.get(k);
-    if (have && Date.now() < have.until) return have.value as Promise<T>;
-    const value = ask();
-    const entry = { until: Infinity, value };
+    if (have && Date.now() < have.until) return answer(have);
+    let tell: (partial: T | Promise<T>) => void = () => undefined;
+    const early = new Promise<T>((resolve) => (tell = resolve));
+    early.catch(() => undefined);
+    const value = ask(tell);
+    const entry = { until: Infinity, value, early };
     this.entries.set(k, entry);
     value.then(
       (r) => {
@@ -32,7 +40,7 @@ export class AnswerCache {
         entry.until = 0;
       },
     );
-    return value;
+    return answer(entry);
   }
 
   /** Something that shapes these answers changed; requests still running won't be remembered either. */

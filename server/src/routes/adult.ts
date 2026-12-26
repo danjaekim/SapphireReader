@@ -6,8 +6,11 @@ import { type AppContext } from "./context.js";
 
 export interface Adult {
   withoutMarked: <T extends { groups: SeriesGroup[] }>(result: T, adultPage: boolean) => T;
-  adultWithMixed: <T extends SearchResult>(run: (scope: Scope, only?: (s: EngineSource) => boolean) => Promise<T>) => Promise<T>;
+  adultWithMixed: <T extends SearchResult>(run: MixedRun<T>, early?: (partial: T) => void) => Promise<T>;
 }
+
+/** Fetches one side's list; `early` is passed on for the 18+ sources, whose first results needn't wait for the mixed ones. */
+type MixedRun<T> = (scope: Scope, only?: (s: EngineSource) => boolean, early?: (partial: T) => void) => Promise<T>;
 
 export function adultRoutes(ctx: AppContext): Adult {
   const { app, config, store, fetchImpl, gate, passkeys } = ctx;
@@ -45,23 +48,29 @@ export function adultRoutes(ctx: AppContext): Adult {
    * series found to be adult are kept.
    */
   /** adultWithMixedAll, without the titles you marked not 18+ (they belong on the regular pages). */
-  async function adultWithMixed<T extends SearchResult>(run: (scope: Scope, only?: (s: EngineSource) => boolean) => Promise<T>): Promise<T> {
-    const res = await adultWithMixedAll(run);
+  async function adultWithMixed<T extends SearchResult>(run: MixedRun<T>, early?: (partial: T) => void): Promise<T> {
     const safe = store.safeMarkedKeys();
-    return safe.size === 0 ? res : { ...res, groups: res.groups.filter((g) => !safe.has(g.key)) };
+    const without = (r: T): T => (safe.size === 0 ? r : { ...r, groups: r.groups.filter((g) => !safe.has(g.key)) });
+    return without(await adultWithMixedAll(run, early && ((r) => early(without(r)))));
   }
 
-  async function adultWithMixedAll<T extends SearchResult>(run: (scope: Scope, only?: (s: EngineSource) => boolean) => Promise<T>): Promise<T> {
+  async function adultWithMixedAll<T extends SearchResult>(run: MixedRun<T>, early?: (partial: T) => void): Promise<T> {
     const skip = ctx.sources.noCheck();
-    const [adultRes, mixed] = await Promise.all([run("adult"), run("safe", (s) => !skip.has(s.id)).catch(() => null)]);
-    if (!mixed || mixed.groups.length === 0) return adultRes;
+    const own = run("adult", undefined, early);
+    // Finding the adult series among the mixed sources' takes a look at each new one: the 18+ sources' don't wait for it.
+    // (Given a moment first, so a quick answer comes whole.)
+    const moment = new Promise((r) => setTimeout(r, 1200).unref());
+    if (early) Promise.all([own, moment]).then(([r]) => r.groups.length > 0 && early({ ...r, more: undefined, partial: true, waiting: 1 }), () => undefined);
+    const [adultRes, mixed] = await Promise.all([own, run("safe", (s) => !skip.has(s.id)).catch(() => null)]);
+    const more = adultRes.more === false && (!mixed || mixed.more === false) ? { more: false } : { more: undefined };
+    if (!mixed || mixed.groups.length === 0) return { ...adultRes, ...more };
     const probe = mixed.groups.slice(0, 40);
     const found = await classifyAdult(store, probe.map((g) => ({ mangaId: g.hits[0].mangaId, title: g.title })), {
       fetchImpl,
       details: async (id) => (await ctx.series.detailsFor(id)).genre ?? [],
     }).catch(() => new Map<number, boolean | null>());
     const keep = probe.filter((g) => found.get(g.hits[0].mangaId) === true);
-    if (keep.length === 0) return { ...adultRes, searched: adultRes.searched + mixed.searched };
+    if (keep.length === 0) return { ...adultRes, ...more, searched: adultRes.searched + mixed.searched };
     // Take turns between the 18+ sources' series and the mixed sources' adult ones.
     const seen = new Set(adultRes.groups.map((g) => g.key));
     const extra = keep.filter((g) => !seen.has(g.key));
@@ -70,7 +79,7 @@ export function adultRoutes(ctx: AppContext): Adult {
       if (i < adultRes.groups.length) groups.push(adultRes.groups[i]);
       if (i < extra.length) groups.push(extra[i]);
     }
-    return { ...adultRes, groups, failed: [...adultRes.failed, ...mixed.failed], searched: adultRes.searched + mixed.searched };
+    return { ...adultRes, ...more, groups, failed: [...adultRes.failed, ...mixed.failed], searched: adultRes.searched + mixed.searched };
   }
 
   app.get("/api/adult", async (req) => ({ pinSet: gate.pinSet(), unlocked: gate.unlocked(req.headers.cookie), passkey: passkeys.any() }));

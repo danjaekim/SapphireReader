@@ -1,5 +1,5 @@
 import type { Config } from "./config.js";
-import { engineQuery } from "./engine.js";
+import { gather, sourcePage } from "./gather.js";
 import { browseByGenres } from "./browse.js";
 import { canonKey } from "./genres.js";
 import {
@@ -8,6 +8,7 @@ import {
   scopedSources,
   normalizeTitle,
   type EngineSource,
+  type Paging,
   type Scope,
   type SearchResult,
   type SeriesGroup,
@@ -16,13 +17,6 @@ import {
 } from "./search.js";
 
 type FetchLike = typeof fetch;
-
-const LIST_MUTATION = `
-  mutation ($input: FetchSourceMangaInput!) {
-    fetchSourceManga(input: $input) {
-      mangas { id title thumbnailUrl }
-    }
-  }`;
 
 export type DiscoverSort = "popular" | "latest";
 
@@ -33,41 +27,38 @@ export type DiscoverSort = "popular" | "latest";
 export async function discover(
   config: Config,
   sort: DiscoverSort,
-  opts: { fetchImpl?: FetchLike; scope?: Scope; onResult?: SourceReport; timeoutMs?: number; page?: number; only?: (s: EngineSource) => boolean } = {},
+  opts: { fetchImpl?: FetchLike; scope?: Scope; onResult?: SourceReport; timeoutMs?: number; page?: number; only?: (s: EngineSource) => boolean } & Paging = {},
 ): Promise<SearchResult> {
-  const { fetchImpl, scope = "safe", onResult, timeoutMs = 10000, page = 1, only } = opts;
+  const { fetchImpl, scope = "safe", onResult, timeoutMs = 10000, page = 1, only, early, trail, onHits } = opts;
   const sources = scopedSources(await listSources(config, fetchImpl), scope, only);
   const failed: SearchResult["failed"] = [];
-  const lists = await Promise.all(
-    sources.map(async (source) => {
-      const started = Date.now();
-      try {
-        const data = await engineQuery<{
-          fetchSourceManga: { mangas: { id: number; title: string; thumbnailUrl: string | null }[] };
-        }>(
-          config,
-          LIST_MUTATION,
-          { input: { source: source.id, type: sort === "latest" ? "LATEST" : "POPULAR", page } },
-          { fetchImpl, timeoutMs },
-        );
-        onResult?.(source, { ok: true, ms: Date.now() - started });
-        return data.fetchSourceManga.mangas.map<SourceHit>((m) => ({
-          mangaId: m.id,
-          sourceId: source.id,
-          sourceName: source.name,
-          title: m.title,
-          thumbnailUrl: m.thumbnailUrl,
-        }));
-      } catch (err) {
-        const error = err instanceof Error ? err.message : "unknown error";
-        onResult?.(source, { ok: false, ms: Date.now() - started, error });
-        failed.push({ sourceName: source.name, error });
-        return [] as SourceHit[];
-      }
-    }),
-  );
   // Keep each site's order; groupHits alone would move multi-source series first and bury "latest".
-  return { groups: interleaveGroups(lists), failed, searched: sources.length };
+  const answer = (lists: SourceHit[][]): SearchResult => ({ groups: interleaveGroups(lists), failed: [...failed], searched: sources.length });
+  const lists = await gather(
+    sources,
+    async (source) => {
+      const ask = async () => {
+        const started = Date.now();
+        try {
+          const got = await sourcePage(config, source, { type: sort === "latest" ? "LATEST" : "POPULAR", page }, { fetchImpl, timeoutMs });
+          onResult?.(source, { ok: true, ms: Date.now() - started });
+          onHits?.(got.hits);
+          return got;
+        } catch (err) {
+          onResult?.(source, { ok: false, ms: Date.now() - started, error: err instanceof Error ? err.message : "unknown error" });
+          throw err;
+        }
+      };
+      try {
+        return trail ? await trail.turn(source.id, page, ask) : (await ask()).hits;
+      } catch (err) {
+        failed.push({ sourceName: source.name, error: err instanceof Error ? err.message : "unknown error" });
+        return [];
+      }
+    },
+    early && ((sofar, waiting) => early({ ...answer(sofar), partial: true, waiting })),
+  );
+  return { ...answer(lists), ...(trail && !(await trail.more(sources, page)) ? { more: false } : {}) };
 }
 
 /** Tags that describe the format, status or language, not the story; they make poor "similar to" seeds. */

@@ -165,8 +165,15 @@ export async function rankByAnilist(
   groups: SeriesGroup[],
   sort: "rating" | "popular" | null,
   fetchImpl?: FetchLike,
+  /** How long AniList may take; then the scores already known have to do (the rest are kept for next time). */
+  waitMs = 8000,
 ): Promise<(SeriesGroup & { score?: number | null; popularity?: number | null })[]> {
-  const meta = await ratingsFor(store, groups.slice(0, 60).map((g) => g.title), fetchImpl, {}, false).catch(() => new Map<string, AnilistMeta>());
+  const titles = groups.slice(0, 60).map((g) => g.title);
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<null>((r) => (timer = setTimeout(() => r(null), waitMs)));
+  const asked = ratingsFor(store, titles, fetchImpl, {}, false).catch(() => null);
+  const meta: Map<string, { score: number | null; popularity: number | null }> = (await Promise.race([asked, late])) ?? store.anilistMeta(titles.map(normalizeTitle));
+  clearTimeout(timer);
   const out = groups.map((g, i) => {
     const m = meta.get(g.key) ?? meta.get(normalizeTitle(g.title));
     return { ...g, score: m?.score ?? null, popularity: m?.popularity ?? null, i };

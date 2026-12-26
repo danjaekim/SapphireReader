@@ -24,12 +24,12 @@ export function Search({ params, scopeTag }: { params: URLSearchParams; scopeTag
   const mbTags = mbTagsFrom(params);
   const active = genres.length > 0 || q.length >= 2 || mbTags.length > 0;
   const { result, busy, error, more, loadMore } = usePaged(
-    (page) =>
+    (page, full) =>
       mbTags.length > 0
         ? mangaBakaBrowse(mbTags.map((t) => t.id), genres, page, false)
         : genres.length > 0
-          ? browse(genres, q, page, undefined, seed, sort, picked)
-          : search(q, page, sort, picked),
+          ? browse(genres, q, page, undefined, seed, sort, picked, full)
+          : search(q, page, sort, picked, full),
     active ? `search|${scopeTag}|${q}|${mbTagValues(mbTags).join(",")}|${genres.join(",")}|${seed ?? ""}|${sort}|${picked.join(",")}` : null,
   );
 
@@ -67,7 +67,7 @@ export function Search({ params, scopeTag }: { params: URLSearchParams; scopeTag
       {mbTags.length > 0 && <MbTagBar tags={mbTags} onChange={(next) => go({ mb: next })} />}
       {!active && <SearchStart adultOn={scopeTag === "true"} />}
       {error && <p className="bad">{error}</p>}
-      {busy && <SkeletonResults label="Searching every source. This can take several seconds." />}
+      {busy && <SkeletonResults label="Searching your sources…" />}
       {result && (
         <Results
           result={result}

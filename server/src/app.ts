@@ -105,7 +105,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
   downloadsRoutes(ctx);
   ctx.checks = checksRoutes(ctx);
   ctx.library = libraryRoutes(ctx);
-  coversRoutes(ctx);
+  ctx.covers = coversRoutes(ctx);
   // Search needs to know your 18+ choices and merges from the start.
   setAdultOverrides(ctx.sources.loadAdultOverrides());
   ctx.merges.refreshAliases();

@@ -19,6 +19,7 @@ import type { Similar } from "./similar.js";
 import type { Mangabaka } from "./mangabaka.js";
 import type { Library } from "./library.js";
 import type { Collections } from "./collections.js";
+import type { Covers } from "./covers.js";
 import type { Checks } from "./checks.js";
 
 const rawVersion = process.env.APP_VERSION ?? "dev";
@@ -62,6 +63,7 @@ export interface AppContext extends AppBase {
   library: Library;
   checks: Checks;
   collections: Collections;
+  covers: Covers;
 }
 
 /** Results come in pages (infinite scroll); anything odd means page 1. */

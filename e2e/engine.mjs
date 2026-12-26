@@ -118,13 +118,13 @@ function answer(query, v) {
 }
 
 /**
- * Starts it on a free port. `delay(kind)` may return milliseconds to wait, for tests of slow sources, and
+ * Starts it on a free port. `delay(kind, variables)` may return milliseconds to wait, for tests of slow sources, and
  * `pageStatus(mangaId)` an error status for a series' pages, for tests of failing ones.
  */
 export async function startEngine() {
   const engine = { delay: () => 0, pageStatus: () => 200, url: "", close: () => {} };
-  const pause = async (kind) => {
-    const ms = engine.delay(kind);
+  const pause = async (kind, variables = {}) => {
+    const ms = engine.delay(kind, variables);
     if (ms) await new Promise((r) => setTimeout(r, ms));
   };
   const server = http.createServer(async (req, res) => {
@@ -145,7 +145,7 @@ export async function startEngine() {
     let body = "";
     for await (const part of req) body += part;
     const { query = "", variables = {} } = JSON.parse(body || "{}");
-    await pause("query");
+    await pause("query", variables);
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify({ data: answer(query, variables) }));
   });

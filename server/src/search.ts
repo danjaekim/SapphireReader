@@ -1,5 +1,6 @@
 import type { Config } from "./config.js";
 import { engineQuery } from "./engine.js";
+import { gather, sourcePage, type Trail } from "./gather.js";
 
 type FetchLike = typeof fetch;
 
@@ -67,6 +68,22 @@ export interface SearchResult {
   /** Sources that failed or timed out, so the UI can say results may be incomplete. */
   failed: { sourceName: string; error: string }[];
   searched: number;
+  /** This is what the quick sources had; the same request with `full=1` waits for the rest. */
+  partial?: boolean;
+  /** How many sources are still out. */
+  waiting?: number;
+  /** false: no source has a next page. */
+  more?: boolean;
+}
+
+/** What lists shown page by page add to a request. */
+export interface Paging<T extends SearchResult = SearchResult> {
+  /** Gets what's there when some sources are slow; the full answer follows as the return value. */
+  early?: (partial: T) => void;
+  /** The list's earlier pages. */
+  trail?: Trail;
+  /** Each source's list as it comes in. */
+  onHits?: (hits: SourceHit[]) => void;
 }
 
 /**
@@ -231,54 +248,43 @@ export async function listSources(config: Config, fetchImpl?: FetchLike): Promis
 }
 const id_in = (o: Record<string, boolean>, id: string) => Object.prototype.hasOwnProperty.call(o, id);
 
-const SEARCH_MUTATION = `
-  mutation ($input: FetchSourceMangaInput!) {
-    fetchSourceManga(input: $input) {
-      mangas { id title thumbnailUrl }
-    }
-  }`;
-
 export async function searchAll(
   config: Config,
   query: string,
-  opts: { fetchImpl?: FetchLike; scope?: Scope; timeoutMs?: number; onResult?: SourceReport; page?: number; only?: (s: EngineSource) => boolean } = {},
+  opts: { fetchImpl?: FetchLike; scope?: Scope; timeoutMs?: number; onResult?: SourceReport; page?: number; only?: (s: EngineSource) => boolean } & Paging = {},
 ): Promise<SearchResult> {
-  const { fetchImpl, scope = "safe", timeoutMs = 8000, onResult, page = 1, only } = opts;
+  const { fetchImpl, scope = "safe", timeoutMs = 8000, onResult, page = 1, only, early, trail, onHits } = opts;
   const all = await listSources(config, fetchImpl);
   // English and multi-language sources only; 18+ sources are used only when 18+ mode is unlocked.
   const sources = scopedSources(all, scope, only);
 
   const failed: SearchResult["failed"] = [];
-  const results = await Promise.all(
-    sources.map(async (source) => {
-      const started = Date.now();
+  const answer = (lists: SourceHit[][]): SearchResult => ({ groups: rankByQuery(interleaveGroups(lists), query), failed: [...failed], searched: sources.length });
+  const results = await gather(
+    sources,
+    async (source) => {
+      const ask = async () => {
+        const started = Date.now();
+        try {
+          const got = await sourcePage(config, source, { type: "SEARCH", page, query }, { fetchImpl, timeoutMs });
+          onResult?.(source, { ok: true, ms: Date.now() - started });
+          onHits?.(got.hits);
+          return got;
+        } catch (err) {
+          onResult?.(source, { ok: false, ms: Date.now() - started, error: err instanceof Error ? err.message : "unknown error" });
+          throw err;
+        }
+      };
       try {
-        const data = await engineQuery<{
-          fetchSourceManga: { mangas: { id: number; title: string; thumbnailUrl: string | null }[] };
-        }>(
-          config,
-          SEARCH_MUTATION,
-          { input: { source: source.id, type: "SEARCH", page, query } },
-          { fetchImpl, timeoutMs },
-        );
-        onResult?.(source, { ok: true, ms: Date.now() - started });
-        return data.fetchSourceManga.mangas.map<SourceHit>((m) => ({
-          mangaId: m.id,
-          sourceId: source.id,
-          sourceName: source.name,
-          title: m.title,
-          thumbnailUrl: m.thumbnailUrl,
-        }));
+        return trail ? await trail.turn(source.id, page, ask) : (await ask()).hits;
       } catch (err) {
-        const error = err instanceof Error ? err.message : "unknown error";
-        onResult?.(source, { ok: false, ms: Date.now() - started, error });
-        failed.push({ sourceName: source.name, error });
+        failed.push({ sourceName: source.name, error: err instanceof Error ? err.message : "unknown error" });
         return [];
       }
-    }),
+    },
+    early && ((lists, waiting) => early({ ...answer(lists), partial: true, waiting })),
   );
-
-  return { groups: rankByQuery(interleaveGroups(results), query), failed, searched: sources.length };
+  return { ...answer(results), ...(trail && !(await trail.more(sources, page)) ? { more: false } : {}) };
 }
 
 const CHAPTERS_MUTATION = `

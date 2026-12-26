@@ -1,5 +1,6 @@
+import { warmCovers } from "./coverload";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { thumbnailUrl, type SearchResult, type SeriesGroup } from "./api";
+import type { SearchResult, SeriesGroup } from "./api";
 import { parseHash } from "./route";
 
 /** Adds a later page's series to the ones already shown, merging sources for the same series. */
@@ -18,9 +19,46 @@ export function mergeResults(a: SearchResult, b: SearchResult): { merged: Search
   const failed = [...a.failed];
   for (const f of b.failed) if (!failed.some((x) => x.sourceName === f.sourceName)) failed.push(f);
   return {
-    merged: { ...a, groups: [...byKey.values()], failed, searched: Math.max(a.searched, b.searched) },
+    merged: { ...a, partial: b.partial, waiting: b.waiting, groups: [...byKey.values()], failed, searched: Math.max(a.searched, b.searched) },
     added,
   };
+}
+
+/**
+ * Adds what the slow sources had to a list already on screen. Nothing down to `keepThrough` (the last card in
+ * view) moves: new series go in right after it at the earliest, each next to its neighbour in the full answer.
+ */
+export function mergeLate(shown: SearchResult, full: SearchResult, keepThrough: string | null): SearchResult {
+  const theirs = new Map(full.groups.map((g) => [g.key, g]));
+  const groups = shown.groups.map((g) => {
+    const f = theirs.get(g.key);
+    if (!f) return g;
+    return { ...g, ...f, hits: [...g.hits, ...f.hits.filter((h) => !g.hits.some((x) => x.mangaId === h.mangaId))] };
+  });
+  let keep = groups.findIndex((g) => g.key === keepThrough) + 1;
+  const have = new Set(groups.map((g) => g.key));
+  let before: string | null = null;
+  for (const g of full.groups) {
+    if (!have.has(g.key)) {
+      const at = before === null ? 0 : groups.findIndex((x) => x.key === before) + 1;
+      groups.splice(Math.max(keep, at), 0, g);
+      if (at <= keep) keep++;
+      have.add(g.key);
+    }
+    before = g.key;
+  }
+  const failed = [...shown.failed, ...full.failed.filter((f) => !shown.failed.some((x) => x.sourceName === f.sourceName))];
+  return { ...shown, groups, failed, note: full.note ?? shown.note, searched: Math.max(shown.searched, full.searched), partial: false, waiting: 0 };
+}
+
+/** The last card you can see, or have scrolled past. */
+function lastInView(): string | null {
+  let last: string | null = null;
+  for (const el of document.querySelectorAll<HTMLElement>(".gridCard[data-key]")) {
+    if (el.getBoundingClientRect().top >= window.innerHeight) break;
+    last = el.dataset.key!;
+  }
+  return last;
 }
 
 interface CacheEntry {
@@ -38,10 +76,6 @@ export function clearPagedCache(): void {
   cache.clear();
 }
 
-/**
- * Loads page 1 whenever `key` changes (null means "don't load"), then more pages on demand.
- * Stops when a page brings nothing new.
- */
 function remember(key: string, entry: CacheEntry) {
   cache.delete(key);
   cache.set(key, entry);
@@ -49,42 +83,11 @@ function remember(key: string, entry: CacheEntry) {
 }
 
 /**
- * Warms the browser cache with a page's covers before its cards are near the screen, a few at a time and
- * at low priority so covers you can see go first. Covers come from the source site through the engine, which
- * is slow the first time; by the time you scroll there they're already loaded.
+ * Loads page 1 whenever `key` changes (null means "don't load"), then more pages on demand. A page can come
+ * `partial` first, with only the quick sources' series; the rest is asked for at once and slotted in below what
+ * you're looking at. Stops when a page brings nothing new, or the server says it was the last.
  */
-const warmed = new Set<string>();
-const coverWaiting: string[] = [];
-let coverRunning = 0;
-function pumpCovers() {
-  while (coverRunning < 4 && coverWaiting.length > 0) {
-    const url = coverWaiting.shift()!;
-    coverRunning++;
-    const img = new Image();
-    (img as HTMLImageElement & { fetchPriority?: string }).fetchPriority = "low";
-    img.decoding = "async";
-    const done = () => {
-      coverRunning--;
-      pumpCovers();
-    };
-    img.onload = done;
-    img.onerror = done;
-    img.src = url;
-  }
-}
-export function warmCovers(groups: SeriesGroup[]): void {
-  for (const g of groups) {
-    const id = g.cover ?? g.hits[0]?.mangaId;
-    if (id === undefined) continue;
-    const url = thumbnailUrl(id);
-    if (warmed.has(url)) continue;
-    warmed.add(url);
-    coverWaiting.push(url);
-  }
-  pumpCovers();
-}
-
-export function usePaged(fetchPage: (page: number) => Promise<SearchResult>, key: string | null) {
+export function usePaged(fetchPage: (page: number, full: boolean) => Promise<SearchResult>, key: string | null) {
   const [result, setResult] = useState<SearchResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
@@ -96,14 +99,54 @@ export function usePaged(fetchPage: (page: number) => Promise<SearchResult>, key
   fetchRef.current = fetchPage;
 
   const restoreTo = useRef<number | null>(null);
-  // The next page, asked for as soon as the current one is shown, so "load more" usually has it ready.
-  const ahead = useRef<{ run: number; page: number; promise: Promise<SearchResult> } | null>(null);
+  // The list as it stands, for answers that come in later.
+  const shown = useRef<SearchResult | null>(null);
+  const show = (key: string, r: SearchResult, page: number, more: boolean) => {
+    shown.current = r;
+    setResult(r);
+    setMore(more);
+    remember(key, { result: r, page, more, scrollY: cache.get(key)?.scrollY ?? 0 });
+  };
+  // The next page, asked for as soon as the current one is shown, so "load more" usually has it ready; the
+  // whole of it too when it first came without the slow sources (`best` is the latest it has).
+  const ahead = useRef<{ run: number; page: number; promise: Promise<SearchResult>; best?: SearchResult; full?: Promise<SearchResult> } | null>(null);
   const fetchAhead = useCallback((runId: number, nextPage: number) => {
     if (ahead.current?.run === runId && ahead.current.page === nextPage) return;
-    const promise = fetchRef.current(nextPage);
-    // Covers for the next page start loading in the background too.
-    promise.then((r) => runId === run.current && warmCovers(r.groups), () => undefined);
-    ahead.current = { run: runId, page: nextPage, promise };
+    const promise = fetchRef.current(nextPage, false);
+    const next: NonNullable<typeof ahead.current> = { run: runId, page: nextPage, promise };
+    ahead.current = next;
+    promise.then(
+      (r) => {
+        if (runId !== run.current) return;
+        next.best = r;
+        // Covers for the next page start loading in the background too.
+        warmCovers(r.groups);
+        if (!r.partial) return;
+        next.full = fetchRef.current(nextPage, true);
+        next.full.then((f) => {
+          next.best = f;
+          if (runId === run.current) warmCovers(f.groups);
+        }, () => undefined);
+      },
+      () => undefined,
+    );
+  }, []);
+
+  /** Waits for the slow sources of a page shown without them. `brought` is how many series that page added so far. */
+  const finish = useCallback((id: number, key: string, n: number, brought: number, full: Promise<SearchResult>) => {
+    const settle = (r: SearchResult | null) => {
+      const now = shown.current;
+      if (id !== run.current || !now) return;
+      const newest = page.current === n;
+      const next = r ? mergeLate(now, r, lastInView()) : { ...now };
+      // A later page may be waiting for its own slow sources by now.
+      if (!newest) Object.assign(next, { partial: now.partial, waiting: now.waiting });
+      else Object.assign(next, { partial: false, waiting: 0 });
+      const more = newest && r ? (r.more ?? brought + next.groups.length - now.groups.length > 0) : cache.get(key)?.more ?? false;
+      show(key, next, page.current, more);
+      if (r) warmCovers(r.groups);
+    };
+    full.then(settle, () => settle(null));
   }, []);
 
   useEffect(() => {
@@ -111,6 +154,7 @@ export function usePaged(fetchPage: (page: number) => Promise<SearchResult>, key
     page.current = 1;
     loading.current = false;
     setError(null);
+    shown.current = null;
     if (key === null) {
       setResult(null);
       setMore(false);
@@ -122,9 +166,10 @@ export function usePaged(fetchPage: (page: number) => Promise<SearchResult>, key
     if (cached) {
       page.current = cached.page;
       restoreTo.current = cached.scrollY;
-      setResult(cached.result);
-      setMore(cached.more);
+      show(key, cached.result, cached.page, cached.more);
       setBusy(false);
+      // You left before the slow sources had answered.
+      if (cached.result.partial) finish(id, key, cached.page, 1, fetchRef.current(cached.page, true));
       if (cached.more) fetchAhead(id, cached.page + 1);
       return;
     }
@@ -134,17 +179,16 @@ export function usePaged(fetchPage: (page: number) => Promise<SearchResult>, key
     setResult(null);
     setMore(false);
     setBusy(true);
-    fetchRef.current(1).then(
+    fetchRef.current(1, false).then(
       (r) => {
         if (id !== run.current) return;
         // A result can say for itself whether there's more (MangaBaka tag pages can find nothing on your
         // sources yet have more after them); otherwise an empty page ends the list.
-        const said = (r as { more?: boolean }).more;
-        const hasMore = said ?? r.groups.length > 0;
-        setResult(r);
-        setMore(hasMore);
+        const hasMore = r.more ?? r.groups.length > 0;
+        cache.delete(key); // A new list starts at the top.
+        show(key, r, 1, hasMore);
         setBusy(false);
-        remember(key, { result: r, page: 1, more: hasMore, scrollY: 0 });
+        if (r.partial) finish(id, key, 1, r.groups.length, fetchRef.current(1, true));
         if (hasMore) {
           warmCovers(r.groups);
           fetchAhead(id, 2);
@@ -188,21 +232,23 @@ export function usePaged(fetchPage: (page: number) => Promise<SearchResult>, key
   }, [key]);
 
   const loadMore = useCallback(() => {
-    if (loading.current || !more || !result) return;
+    if (loading.current || !more || !shown.current || key === null) return;
     loading.current = true;
     const id = run.current;
     const next = page.current + 1;
     // Usually already on its way (or here) from fetchAhead.
     fetchAhead(id, next);
-    ahead.current!.promise
-      .then((r) => {
+    const got = ahead.current!;
+    got.promise
+      .then((first) => {
         if (id !== run.current) return;
+        const r = got.best ?? first;
         page.current = next;
-        const { merged, added } = mergeResults(result, r);
-        const hasMore = (r as { more?: boolean }).more ?? added > 0;
-        setResult(merged);
-        setMore(hasMore);
-        if (key !== null) remember(key, { result: merged, page: next, more: hasMore, scrollY: cache.get(key)?.scrollY ?? 0 });
+        const { merged, added } = mergeResults(shown.current!, r);
+        // Nothing new yet isn't the end while sources are still out.
+        const hasMore = r.more ?? (added > 0 || r.partial === true);
+        show(key, merged, next, hasMore);
+        if (r.partial) finish(id, key, next, added, got.full ?? fetchRef.current(next, true));
         if (hasMore) fetchAhead(id, next + 1);
       })
       .catch(() => {
@@ -212,9 +258,10 @@ export function usePaged(fetchPage: (page: number) => Promise<SearchResult>, key
         setMore(false);
       })
       .finally(() => {
-        loading.current = false;
+        // Only this list's own turn: a new one may be loading by now.
+        if (id === run.current) loading.current = false;
       });
-  }, [more, result, key, fetchAhead]);
+  }, [more, key, fetchAhead, finish]);
 
   return { result, busy, error, more, loadMore };
 }

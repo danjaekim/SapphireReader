@@ -82,6 +82,11 @@ export class CoverCache {
     return this.make(key, width, original);
   }
 
+  /** Whether there's a copy already (no look at the disk). */
+  async has(id: number, width: CoverWidth): Promise<boolean> {
+    return (await (this.index ??= this.readIndex())).has(`${id}-${width}`);
+  }
+
   private make(key: string, width: number, original: () => Promise<Cover | null>): Promise<Cover | null> {
     const running = this.making.get(key);
     if (running) return running;

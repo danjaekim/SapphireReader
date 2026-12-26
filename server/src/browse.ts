@@ -1,5 +1,6 @@
 import type { Config } from "./config.js";
 import { engineQuery } from "./engine.js";
+import { gather, sourcePage } from "./gather.js";
 import { canonKey, canonLabel } from "./genres.js";
 import {
   fetchMangaDetails,
@@ -8,6 +9,7 @@ import {
   scopedSources,
   listSources,
   type EngineSource,
+  type Paging,
   type Scope,
   type SearchResult,
   type SourceHit,
@@ -297,13 +299,6 @@ export async function genreSupport(
   );
 }
 
-const BROWSE_MUTATION = `
-  mutation ($input: FetchSourceMangaInput!) {
-    fetchSourceManga(input: $input) {
-      mangas { id title thumbnailUrl }
-    }
-  }`;
-
 export interface BrowseResult extends SearchResult {
   /** Sources that couldn't be searched at all because they can't filter by any of the chosen genres. */
   skipped: string[];
@@ -333,25 +328,27 @@ async function mapLimit<T, R>(items: T[], limit: number, task: (item: T) => Prom
 export async function browseByGenres(
   config: Config,
   genres: string[],
-  opts: { query?: string; fetchImpl?: FetchLike; scope?: Scope; timeoutMs?: number; onResult?: SourceReport; page?: number; seed?: number; sort?: SortKey; strict?: boolean; only?: (s: EngineSource) => boolean } = {},
+  opts: { query?: string; fetchImpl?: FetchLike; scope?: Scope; timeoutMs?: number; onResult?: SourceReport; page?: number; seed?: number; sort?: SortKey; strict?: boolean; only?: (s: EngineSource) => boolean } & Paging<BrowseResult> = {},
 ): Promise<BrowseResult> {
   // strict: only sources that can filter by every genre themselves; no per-series checks, no text
   // fallback. Fast, and every result really has the genres. Used for Similar and recommendations.
-  const { query, fetchImpl, scope = "safe", timeoutMs = 10000, onResult, page = 1, seed, sort = "relevance", strict = false, only } = opts;
+  const { query, fetchImpl, scope = "safe", timeoutMs = 10000, onResult, page = 1, seed, sort = "relevance", strict = false, only, early, trail, onHits } = opts;
   const unsorted: string[] = [];
   const sources = browsableSources(await listSources(config, fetchImpl), scope, only);
   const failed: BrowseResult["failed"] = [];
   const skipped: string[] = [];
   let searched = 0;
-  const results = await Promise.all(
-    sources.map(async (source) => {
-      try {
+  const order = (lists: SourceHit[][], all: SourceHit[]) => (sort === "relevance" ? groupHits(all) : orderGroups(lists, all, sort));
+  const results = await gather(
+    sources,
+    async (source) => {
+      const ask = async () => {
         // A source that can't filter by these genres still gets searched: its list is checked
         // against each series' own genres instead of being skipped.
         const filters = await filtersFor(config, source.id, fetchImpl).catch(() => [] as EngineFilter[]);
         const plan: GenrePlan =
           (genres.length > 0 ? planGenreFilters(filters, genres) : null) ?? { changes: [], missing: genres.map(canonKey) };
-        if (strict && plan.missing.length > 0 && !(source.isNsfw && plan.changes.length === 0)) return [];
+        if (strict && plan.missing.length > 0 && !(source.isNsfw && plan.changes.length === 0)) return { hits: [], more: false };
         const order = sortChange(filters, sort);
         if (sort !== "relevance" && !order) unsorted.push(source.name);
         const changes = order ? [...plan.changes, order] : plan.changes;
@@ -361,29 +358,24 @@ export async function browseByGenres(
           genres.length > 0 && plan.changes.length === 0 && source.isNsfw ? [query, ...genres.map((g) => `tag:"${canonLabel(g).toLowerCase()}"`)].filter(Boolean).join(" ") : null;
         searched++;
         const started = Date.now();
-        const data = await engineQuery<{
-          fetchSourceManga: { mangas: { id: number; title: string; thumbnailUrl: string | null }[] };
-        }>(
+        const got = await sourcePage(
           config,
-          BROWSE_MUTATION,
+          source,
           {
-            input: {
-              source: source.id,
-              type: changes.length === 0 && !query && !tagQuery ? (sort === "latest" ? "LATEST" : "POPULAR") : "SEARCH",
-              page,
-              query: tagQuery ?? (query || null),
-              filters: changes,
-            },
+            type: changes.length === 0 && !query && !tagQuery ? (sort === "latest" ? "LATEST" : "POPULAR") : "SEARCH",
+            page,
+            query: tagQuery ?? (query || null),
+            filters: changes,
           },
           { fetchImpl, timeoutMs },
         );
         onResult?.(source, { ok: true, ms: Date.now() - started });
-        let mangas = data.fetchSourceManga.mangas;
+        let mangas = got.hits;
         if (plan.missing.length > 0 && !tagQuery) {
           // Check the rest against each series' own genres (a handful per page, to stay gentle on the site).
           const checked = await mapLimit(mangas.slice(0, 20), 5, async (m) => {
             try {
-              const details = await fetchMangaDetails(config, m.id, fetchImpl);
+              const details = await fetchMangaDetails(config, m.mangaId, fetchImpl);
               const have = new Set(details.genre.map(canonKey));
               return plan.missing.every((k) => have.has(k)) ? m : null;
             } catch {
@@ -392,39 +384,30 @@ export async function browseByGenres(
           });
           mangas = checked.filter((m): m is NonNullable<typeof m> => m !== null);
         }
-        return mangas.map<SourceHit>((m) => ({
-          mangaId: m.id,
-          sourceId: source.id,
-          sourceName: source.name,
-          title: m.title,
-          thumbnailUrl: m.thumbnailUrl,
-        }));
+        onHits?.(mangas);
+        return { hits: mangas, more: got.more };
+      };
+      try {
+        return trail ? await trail.turn(source.id, page, ask) : (await ask()).hits;
       } catch (err) {
         onResult?.(source, { ok: false, ms: 0, error: err instanceof Error ? err.message : "unknown error" });
         failed.push({ sourceName: source.name, error: err instanceof Error ? err.message : "unknown error" });
         return [];
       }
-    }),
+    },
+    early && ((lists, waiting) => early({ groups: order(lists, lists.flat()), failed: [...failed], searched, skipped, textFallback: false, unsorted: [...unsorted], partial: true, waiting })),
   );
   let hits = results.flat();
   let lists: SourceHit[][] = results;
   // Last resort: nothing matched by genre anywhere, so search the genre names as plain text.
   let textFallback = false;
-  if (hits.length === 0 && genres.length > 0 && !strict) {
+  // (Past the end of a list that did have matches, there's just nothing more.)
+  if (hits.length === 0 && genres.length > 0 && !strict && !trail?.found) {
     const text = [query, ...genres.map((g) => canonLabel(g))].filter(Boolean).join(" ");
     const loose = await Promise.all(
       sources.map(async (source) => {
         try {
-          const data = await engineQuery<{
-            fetchSourceManga: { mangas: { id: number; title: string; thumbnailUrl: string | null }[] };
-          }>(config, BROWSE_MUTATION, { input: { source: source.id, type: "SEARCH", page, query: text, filters: [] } }, { fetchImpl, timeoutMs });
-          return data.fetchSourceManga.mangas.map<SourceHit>((m) => ({
-            mangaId: m.id,
-            sourceId: source.id,
-            sourceName: source.name,
-            title: m.title,
-            thumbnailUrl: m.thumbnailUrl,
-          }));
+          return (await sourcePage(config, source, { type: "SEARCH", page, query: text, filters: [] }, { fetchImpl, timeoutMs })).hits;
         } catch {
           return [];
         }
@@ -446,8 +429,8 @@ export async function browseByGenres(
       // The seed is a bonus; ignore failures.
     }
   }
-  const groups = sort === "relevance" ? groupHits(hits) : orderGroups(lists, hits, sort);
-  return { groups, failed, searched, skipped, textFallback, unsorted };
+  const more = !trail || textFallback || (await trail.more(sources, page));
+  return { groups: order(lists, hits), failed, searched, skipped, textFallback, unsorted, ...(more ? {} : { more: false }) };
 }
 
 /** Each site already sorted its own list; merge them rank by rank (A–Z is simply sorted by title). */

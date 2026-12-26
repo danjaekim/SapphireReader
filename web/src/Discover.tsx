@@ -170,14 +170,14 @@ export function Discover({ adult = false, params, scopeTag }: { adult?: boolean;
   }
 
   const { result, busy, error, more, loadMore } = usePaged(
-    async (p): Promise<SearchResult> => {
+    async (p, full): Promise<SearchResult> => {
       if (p === 1) setEmpty(undefined);
       if (mbTags.length > 0) {
         if (p === 1) setEmpty("None of the series MangaBaka lists with those tags were found on your sources.");
         return mangaBakaBrowse(mbTags.map((t) => t.id), genres, p, adult);
       }
       if (genres.length > 0) {
-        const b = await browse(genres, "", p, adult ? "adult" : "safe", seed, sort, picked);
+        const b = await browse(genres, "", p, adult ? "adult" : "safe", seed, sort, picked, full);
         const notes = [b.textFallback ? "No series matched those genres exactly, so these are plain text-search results for them." : undefined, unsortedNote(b.unsorted)].filter(Boolean);
         return { ...b, note: notes.length ? notes.join(" ") : undefined };
       }
@@ -197,7 +197,7 @@ export function Discover({ adult = false, params, scopeTag }: { adult?: boolean;
         const shelves = f.shelves ?? [];
         return { groups: f.groups, failed: [], searched: 0, shelves, computedAt: f.computedAt, stale: f.stale, note: f.because.length && f.groups.length ? `Because you like ${f.because.join(", ")}.` : undefined } as SearchResult & { shelves: Shelf[] };
       }
-      const list = await discoverList(mode, adult, p, picked);
+      const list = await discoverList(mode, adult, p, picked, full);
       return { ...list, note: unsortedNote(list.unsorted) };
     },
     `${page}|${scopeTag}|${mode}|${mbKey}|${genres.join(",")}|${seed ?? ""}|${sort}|${mode === "for-you" && genres.length === 0 ? "" : picked.join(",")}|${nonce}`,
@@ -288,7 +288,7 @@ export function Discover({ adult = false, params, scopeTag }: { adult?: boolean;
         (mode === "for-you" && genres.length === 0 && mbTags.length === 0 ? (
           <SkeletonShelves count={3} label="Working out what to recommend…" />
         ) : (
-          <SkeletonResults label="Asking your sources. This can take several seconds." />
+          <SkeletonResults label="Asking your sources…" />
         ))}
       {result && shelvesOf(result) && (
         <div className="shelves">

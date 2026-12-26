@@ -3,10 +3,20 @@ import { readFile } from "node:fs/promises";
 import { asCover, type Cover, COVER_WIDTHS, CoverCache } from "../covers.js";
 import { mimeForFile } from "../downloader.js";
 import { engineFile } from "../engine.js";
-import { primaryCover, seenTitle } from "../search.js";
+import { primaryCover, seenTitle, type SourceHit } from "../search.js";
 import type { AppContext } from "./context.js";
 
-export function coversRoutes(ctx: AppContext) {
+export interface Covers {
+  /** Starts getting these series' grid covers ready, so they're here by the time a page asks. */
+  warm: (hits: SourceHit[], page: number) => void;
+}
+
+/** Covers fetched ahead at once: in all, and from any one site. */
+const WARM = 12;
+const WARM_PER_SITE = 4;
+const WARM_WAITING = 400;
+
+export function coversRoutes(ctx: AppContext): Covers {
   const { app, config, store, fetchImpl, downloader } = ctx;
 
   // Covers are served through Sapphire so the engine never needs to be reachable from devices. `w` asks for a
@@ -42,4 +52,39 @@ export function coversRoutes(ctx: AppContext) {
       return reply.code(502).send({ error: "Cover unavailable." });
     }
   });
+
+  // In the order they'll be shown: page by page, and within one from the top of every site's list down. The
+  // newest lists win when too many wait: those are the ones being looked at.
+  let waiting: { id: number; site: string; rank: number }[] = [];
+  const busy = new Map<string, number>();
+  let running = 0;
+  function pump(): void {
+    while (running < WARM) {
+      let best = -1;
+      waiting.forEach((w, i) => {
+        if ((busy.get(w.site) ?? 0) < WARM_PER_SITE && (best < 0 || w.rank < waiting[best].rank)) best = i;
+      });
+      if (best < 0) return;
+      const [{ id, site }] = waiting.splice(best, 1);
+      running++;
+      busy.set(site, (busy.get(site) ?? 0) + 1);
+      void covers
+        .has(id, 480)
+        .then((have) => (have ? null : covers.get(id, 480, () => fullCover(id))))
+        .catch(() => null)
+        .then(() => {
+          running--;
+          busy.set(site, busy.get(site)! - 1);
+          pump();
+        });
+    }
+  }
+  function warm(hits: SourceHit[], page: number): void {
+    const queued = new Set(waiting.map((w) => w.id));
+    // A merged series shows its main listing's cover, which isn't this source's to fetch.
+    const fresh = hits.filter((h) => !queued.has(h.mangaId) && (primaryCover(h.title) ?? h.mangaId) === h.mangaId).map((h, i) => ({ id: h.mangaId, site: h.sourceId, rank: page * 1000 + i }));
+    waiting = [...waiting, ...fresh].slice(-WARM_WAITING);
+    pump();
+  }
+  return { warm };
 }

@@ -1,6 +1,7 @@
 import { tidyTitle } from "./titles";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { seriesHref } from "./route";
+import { useCoverTurn } from "./coverload";
 import { bestRating, useHiddenAdult, useLibraryIds, useRating } from "./shared";
 import { createQueue, latest, thumbnailUrl, type LatestChapter, type SearchResult, type SeriesGroup } from "./api";
 
@@ -28,18 +29,40 @@ function formatCount(count: number): string {
   return count === 0 ? "No chapters" : count === 1 ? "1 chapter" : `${count} chapters`;
 }
 
-/** True once the element has scrolled near the screen. */
+/** Whether the element has come near the screen, and whether it has stayed there (not just flown past). */
 function useNearScreen<T extends Element>(margin = "300px") {
   const ref = useRef<T>(null);
   const [near, setNear] = useState(false);
+  const [stayed, setStayed] = useState(false);
   useEffect(() => {
     const el = ref.current;
-    if (!el || near) return;
-    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setNear(true), { rootMargin: margin });
+    if (!el || stayed) return;
+    let timer: number | undefined;
+    const io = new IntersectionObserver(
+      (entries) => {
+        window.clearTimeout(timer);
+        if (!entries[entries.length - 1].isIntersecting) return;
+        setNear(true);
+        timer = window.setTimeout(() => setStayed(true), 500);
+      },
+      { rootMargin: margin },
+    );
     io.observe(el);
-    return () => io.disconnect();
-  }, [near, margin]);
-  return [ref, near] as const;
+    return () => {
+      window.clearTimeout(timer);
+      io.disconnect();
+    };
+  }, [stayed, margin]);
+  return [ref, near, stayed] as const;
+}
+
+/**
+ * Chapter lookups at once. Over plain http a browser only talks to the NAS six requests at a time, covers and the
+ * next page included, so they get fewer there; https (HTTP/2) has no such limit.
+ */
+function lookupLanes(): number {
+  const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+  return /^h[23]/.test(nav?.nextHopProtocol ?? "") ? 4 : 2;
 }
 
 /** Placeholder cards in the grid's own layout (and a shelf's, inside one) while results are on their way. */
@@ -97,16 +120,14 @@ export function SkeletonShelves({ count = 2, label }: { count?: number; label?: 
 /** A cover that fades in once loaded, over the card's placeholder (no pop-in of half-drawn images). */
 function CoverImg({ src }: { src: string }) {
   const [shown, setShown] = useState(false);
+  const [ref, turn] = useCoverTurn(shown);
   return (
     <img
-      src={src}
+      ref={ref}
+      src={turn ? src : undefined}
       alt=""
-      loading="lazy"
       decoding="async"
       className={shown ? "loaded" : "loading"}
-      ref={(el) => {
-        if (el?.complete && el.naturalWidth > 0 && !shown) setShown(true);
-      }}
       onLoad={() => setShown(true)}
       onError={() => setShown(true)}
     />
@@ -115,35 +136,36 @@ function CoverImg({ src }: { src: string }) {
 
 function Card({ group, queue, lookups, hideBad, onBad, onDismiss }: { group: SeriesGroup; queue: Queue; lookups: boolean; hideBad: boolean; onBad: (key: string, bad: boolean) => void; onDismiss?: (group: SeriesGroup, on: boolean) => void }) {
   const [dismissed, setDismissed] = useState(false);
-  const [ref, near] = useNearScreen<HTMLLIElement>();
+  const [ref, near, stayed] = useNearScreen<HTMLLIElement>();
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => void (alive.current = false);
+  }, []);
   const sel = useContext(SelectionContext);
   const sourceNames = [...new Set(group.hits.map((h) => h.sourceName))];
   const [chapters, setChapters] = useState<Record<number, Chapter>>({});
   const [tries, setTries] = useState(0);
 
-  // Only cards you can almost see look up their chapters; the sites would otherwise be asked for hundreds at once.
+  // Only cards you stop at look up their chapters, not ones you scroll past; the sites would otherwise be asked for hundreds at once.
   useEffect(() => {
-    if (!lookups || !near) return;
-    let cancelled = false;
+    if (!lookups || !stayed) return;
     for (const hit of group.hits) {
       if (tries === 0 ? chapters[hit.mangaId] : chapters[hit.mangaId]?.state !== "error") continue;
       setChapters((prev) => ({ ...prev, [hit.mangaId]: { state: "loading" } }));
       queue(() => latest(hit.mangaId)).then(
-        (value) => !cancelled && setChapters((prev) => ({ ...prev, [hit.mangaId]: { state: "done", value } })),
+        (value) => alive.current && setChapters((prev) => ({ ...prev, [hit.mangaId]: { state: "done", value } })),
         (e: unknown) => {
-          if (cancelled) return;
+          if (!alive.current) return;
           setChapters((prev) => ({ ...prev, [hit.mangaId]: { state: "error", reason: (e as { detail?: string })?.detail } }));
           // Sites often fail once and answer the next time (especially when a search asks many at once):
           // try each failure again after a pause, twice, before giving up.
-          if (tries < 2) window.setTimeout(() => !cancelled && setTries(tries + 1), tries === 0 ? 5000 : 15000);
+          if (tries < 2) window.setTimeout(() => alive.current && setTries((n) => Math.max(n, tries + 1)), tries === 0 ? 5000 : 15000);
         },
       );
     }
-    return () => {
-      cancelled = true;
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [near, lookups, group.hits.length, tries]);
+  }, [stayed, lookups, group.hits.length, tries]);
 
   // A merged series opens a listing in your preferred version (e.g. Uncensored) when the results have one,
   // the one furthest ahead among those; a tie goes to the main listing.
@@ -194,7 +216,7 @@ function Card({ group, queue, lookups, hideBad, onBad, onDismiss }: { group: Ser
     );
   }
   return (
-    <li className={`gridCard ${allFailed ? "unavailable" : ""} ${onDismiss && !picking ? "dismissable" : ""} ${picking ? "picking" : ""} ${picked ? "picked" : ""}`} ref={ref}>
+    <li className={`gridCard ${allFailed ? "unavailable" : ""} ${onDismiss && !picking ? "dismissable" : ""} ${picking ? "picking" : ""} ${picked ? "picked" : ""}`} ref={ref} data-key={group.key}>
       {picking && (
         <button type="button" className="pickOverlay" aria-pressed={picked} aria-label={`${picked ? "Deselect" : "Select"} ${tidyTitle(group.title)}`} onClick={() => sel!.toggle(group)}>
           <span className="pickBox" aria-hidden="true">{picked ? "✓" : ""}</span>
@@ -268,7 +290,7 @@ export function Results({
   /** Offers "Not interested" on each card (recommendations only). */
   onDismiss?: (group: SeriesGroup, on: boolean) => void;
 }) {
-  const queue = useMemo(() => createQueue(4), []);
+  const queue = useMemo(() => createQueue(lookupLanes()), []);
   const [bad, setBad] = useState<Set<string>>(new Set());
   const [hideBad, setHideBad] = useState(false);
   const onBad = useMemo(
@@ -311,6 +333,7 @@ export function Results({
       {!compact && <p className="muted resultMeta">
         {result.groups.length} series{result.searched > 0 ? ` from ${result.searched} source${result.searched === 1 ? "" : "s"}` : ""}.
         {result.failed.length > 0 && <> Didn't answer: {result.failed.map((f) => f.sourceName).join(", ")}.</>}
+        {!!result.waiting && <> {result.waiting} still to answer…</>}
         {shownNote && <> {shownNote}</>}
         {bad.size > 0 && (
           <>

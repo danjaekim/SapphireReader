@@ -35,6 +35,12 @@ export interface SearchResult {
   groups: SeriesGroup[];
   failed: { sourceName: string; error: string }[];
   searched: number;
+  /** Only what the quick sources had: asking again with `full` waits for the rest. */
+  partial?: boolean;
+  /** How many sources are still out. */
+  waiting?: number;
+  /** Whether there's another page, when the server knows. */
+  more?: boolean;
 }
 
 export interface LatestChapter {
@@ -296,9 +302,10 @@ export interface BrowseResult extends SearchResult {
 }
 export type GenreScope = "safe" | "adult";
 const scopeQs = (scope?: GenreScope) => (scope ? `&scope=${scope}` : "");
+const fullQs = (full?: boolean) => (full ? "&full=1" : "");
 const sortQs = (sort?: string) => (sort && sort !== "relevance" ? `&sort=${sort}` : "");
-export const browse = (genres: string[], q: string, page = 1, scope?: GenreScope, seed?: string, sort?: string, sourceIds?: string[]) =>
-  getJson<BrowseResult>(`/api/browse?genres=${encodeURIComponent(genres.join(","))}&q=${encodeURIComponent(q)}&page=${page}${scopeQs(scope)}${seed ? `&seed=${encodeURIComponent(seed)}` : ""}${sortQs(sort)}${sourceQs(sourceIds)}`);
+export const browse = (genres: string[], q: string, page = 1, scope?: GenreScope, seed?: string, sort?: string, sourceIds?: string[], full?: boolean) =>
+  getJson<BrowseResult>(`/api/browse?genres=${encodeURIComponent(genres.join(","))}&q=${encodeURIComponent(q)}&page=${page}${scopeQs(scope)}${seed ? `&seed=${encodeURIComponent(seed)}` : ""}${sortQs(sort)}${sourceQs(sourceIds)}${fullQs(full)}`);
 export const genreList = (scope?: GenreScope) =>
   getJson<{ genres: { name: string; sources: number }[] }>(`/api/genres?${scopeQs(scope).slice(1)}`);
 
@@ -318,8 +325,8 @@ export const refreshExtensionList = () =>
 export const changeExtension = (pkg: string, action: "install" | "update" | "uninstall") =>
   send("POST", `/api/extensions/${pkg}/${action}`) as Promise<{ extension: ExtensionInfo }>;
 
-export const discoverList = (sort: "popular" | "latest" | "rating" | "newest" | "az", adult = false, page = 1, sourceIds?: string[]) =>
-  getJson<BrowseResult>(`/api/discover?sort=${sort}${adult ? "&adult=1" : ""}&page=${page}${sourceQs(sourceIds)}`);
+export const discoverList = (sort: "popular" | "latest" | "rating" | "newest" | "az", adult = false, page = 1, sourceIds?: string[], full?: boolean) =>
+  getJson<BrowseResult>(`/api/discover?sort=${sort}${adult ? "&adult=1" : ""}&page=${page}${sourceQs(sourceIds)}${fullQs(full)}`);
 /** Recommendation answers are saved on the server; `refresh` asks it to rebuild them now. */
 const recQs = (adult: boolean, refresh: boolean) => {
   const q = [adult && "adult=1", refresh && "refresh=1"].filter(Boolean).join("&");
@@ -452,8 +459,8 @@ export interface MergeSuggestion { key: string; reason: "mangabaka" | "version" 
 export const mergeSuggestions = () => getJson<{ suggestions: MergeSuggestion[] }>("/api/merge-suggestions");
 export const dismissMerge = (pair: { key: string } | { a: string; b: string }) => send("POST", "/api/merge-suggestions/dismiss", pair);
 
-export const search = (q: string, page = 1, sort?: string, sourceIds?: string[]) =>
-  getJson<BrowseResult>(`/api/search?q=${encodeURIComponent(q)}&page=${page}${sortQs(sort)}${sourceQs(sourceIds)}`);
+export const search = (q: string, page = 1, sort?: string, sourceIds?: string[], full?: boolean) =>
+  getJson<BrowseResult>(`/api/search?q=${encodeURIComponent(q)}&page=${page}${sortQs(sort)}${sourceQs(sourceIds)}${fullQs(full)}`);
 export const latest = (mangaId: number) => getJson<LatestChapter>(`/api/manga/${mangaId}/latest`);
 /** Bumped when merges change which cover a series shows, so images load fresh. */
 // Remembered on this device, since the browser keeps covers for a day.
