@@ -33,7 +33,8 @@ test("A doujin shows its collection, and the reader goes on to the next part", a
   await go.click();
   await expect(page).toHaveURL(new RegExp(`#/read/3002/${chapterId(3002, 1)}$`));
   await expect(page.locator(".strip img").first()).not.toHaveClass(/pending/);
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  // The address changes a moment before the page does, so the old part can still be showing here.
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   await page.goto("/#/series/3002");
   await expect(strip.getByRole("listitem").filter({ hasText: "Part 2" })).toContainText("Read");
 });
