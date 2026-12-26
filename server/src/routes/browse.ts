@@ -1,6 +1,7 @@
 import { type EngineSource, normalizeTitle, rankByQuery, type Scope, searchAll, type SeriesGroup } from "../search.js";
 import { rankByAnilist, type RatingMeta, ratingsFor } from "../ratings.js";
 import { browseByGenres, listGenres, SORT_KEYS, type SortKey } from "../browse.js";
+import { withKnownBy } from "../knownby.js";
 import { discover, type DiscoverSort } from "../discover.js";
 import { type AppContext, pageOf } from "./context.js";
 
@@ -65,8 +66,10 @@ export function browseRoutes(ctx: AppContext) {
         }
         return { ...found, groups: rankByQuery(groups, q) };
       });
+      // Not remembered with the answer: opening a series is what makes its author known.
+      const full = page > 1 ? res : await withKnownBy(config, res, q, { fetchImpl, scope, only, allow: (key) => store.safeMarkedKeys().has(key), rank: sort === "relevance" });
       // Titles you marked 18+ on an ordinary source stay out of results while locked, like everywhere else.
-      return ctx.adult.withoutMarked(res, scope !== "safe");
+      return ctx.adult.withoutMarked(full, scope !== "safe");
     } catch (err) {
       req.log.error(err);
       return reply.code(502).send({ error: "The source engine isn't answering." });

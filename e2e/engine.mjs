@@ -20,7 +20,11 @@ export const DOUJINS = {
   3006: "[Shiokaze (Minato Ren)] Natsu no Umi 2 | Summer Sea 2 [English] [Decensored]",
   3007: "[Shiokaze (Minato Ren)] Night at the Harbor [English]",
   3008: "[Shiokaze (Minato Ren)] The Quiet Shore [English]",
+  3010: "[Kaede] Paper Lanterns [English]",
+  3011: '[Kaede] The "Borrowed" Umbrella [English]',
 };
+/** These have one chapter just called "Chapter", with no number. */
+const unnumbered = (mangaId) => mangaId === 3010 || mangaId === 3011;
 const chaptersIn = (mangaId) => (mangaId === LONG ? LONG_CHAPTERS : DOUJINS[mangaId] ? 1 : CHAPTERS);
 export const chapterId = (mangaId, number) => mangaId * 10_000 + number;
 export const sourceOf = (mangaId) => 1 + (mangaId % SOURCES.length);
@@ -56,8 +60,8 @@ const pages = [0, 1, 2, 3].map((i) => png(800, 1000, i));
 const chapters = (mangaId) =>
   Array.from({ length: chaptersIn(mangaId) }, (_, i) => ({
     id: chapterId(mangaId, i + 1),
-    name: `Chapter ${i + 1}`,
-    chapterNumber: i + 1,
+    name: unnumbered(mangaId) ? "Chapter" : `Chapter ${i + 1}`,
+    chapterNumber: unnumbered(mangaId) ? -1 : i + 1,
     uploadDate: String(1.7e12 + i * 86_400_000),
     scanlator: null,
     realUrl: null,
@@ -76,6 +80,7 @@ const manga = (id) => ({
   initialized: true,
   realUrl: "https://example.com/series",
   ...(DOUJINS[id] ? { author: null, artist: null, genre: ["Romance", "Beach"], description: "Groups: Shiokaze\nArtists: Minato Ren\nPages: 8" } : {}),
+  ...(unnumbered(id) ? { author: "kaede", description: "Languages: english\nPages: 8" } : {}),
 });
 
 function answer(query, v) {
@@ -86,11 +91,16 @@ function answer(query, v) {
     const list = Array.from({ length: 12 }, (_, i) => 2000 + (page - 1) * 48 + i * 4 + (source - 1)).filter((id) => id < 2144);
     const wanted = (v.input.query ?? "").toLowerCase();
     if (v.input.source === GALLERY) {
-      const found = page > 1 ? [] : Object.entries(DOUJINS).filter(([, t]) => t.toLowerCase().includes(wanted));
+      const found = page > 1 ? [] : Object.entries(DOUJINS).filter(([, t]) => !t.includes('"') && t.toLowerCase().includes(wanted)); // Its search misses titles with quote marks.
       return { fetchSourceManga: { mangas: found.map(([id, title]) => ({ id: Number(id), title, thumbnailUrl: "/thumbnail" })), hasNextPage: false } };
     }
     const mangas = list.filter((id) => titleOf(id).toLowerCase().includes(wanted)).map((id) => ({ id, title: titleOf(id), thumbnailUrl: "/thumbnail" }));
     return { fetchSourceManga: { mangas, hasNextPage: page < 3 } };
+  }
+  if (query.includes("mangas(")) {
+    const nodes = Object.keys(DOUJINS).map((id) => manga(Number(id)));
+    const by = (field) => nodes.filter((m) => (m[field] ?? "").toLowerCase().includes(v.name.toLowerCase()));
+    return { credited: { nodes: by("author") }, described: { nodes: by("description") } };
   }
   if (query.includes("fetchChapterPages")) {
     const id = v.input.chapterId;

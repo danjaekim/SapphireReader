@@ -102,6 +102,7 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | `engine.ts` | GraphQL client for the engine; file downloads; engine version. |
 | `search.ts` | Source list and scopes (`inScope`, `scopedSources`), `searchAll`, `groupHits`, `interleaveGroups`, title keys and merge aliases (`normalizeTitle`, `rawTitleKey`, `displayTitle`, `primaryCover`, `primaryDescription`), `titleMatch` / `rankByQuery`, series details and chapter lists (live, and the engine's saved copy: `fetchStoredManga`, `fetchStoredChapters`), reading order. |
 | `browse.ts` | Genre browsing and sorting across sources: maps canonical genres and sort orders onto each source's own filters, text fallback, `orderGroups`. |
+| `knownby.ts` | Adds series the engine knows are by the person or circle searched for (`withKnownBy`), which a site's own search can miss. |
 | `genres.ts` | Canonical genre keys and labels (`canonKey`, `canonLabel`) so spellings across sources match. |
 | `discover.ts` | Popular/Latest lists, `centralSum`, `commonFactor`, `tagWeights` (rarity; no longer used by recommendations), Similar series, For you quick rows (`planShelves`, `recommendShelves`), format tags. |
 | `deep.ts` | For you "Best matches" and "Your theme" rows (`findThemes`, `deepRecommendations`). |
@@ -382,12 +383,20 @@ First loads show skeletons too (Dan, Nov 24): Search and Discover show the statu
 placeholder cards (`SkeletonResults` in `Results.tsx`), For you shows placeholder shelves (`SkeletonShelves`),
 and its "Best matches" and "Readers also liked" rows show placeholder cards while they're worked out.
 
+**Searching an author, artist or circle** (Dec 26): the names on a series page run a plain search, and a site's text search can miss
+works its artist page lists. Confirmed on NHentai.xxx: every title with `"` in it is missing, and its extension has no artist
+filter. So page 1 of a search also gets every series the engine has read details for whose author or artist, or
+Artists/Groups/Circles line in the description, is exactly that name (`withKnownBy`). No site is asked, and the 18+ lock, source filter and marks
+apply as usual. Works never opened in Sapphire can still be missing. Collections and "Same group" use the same lookup.
+
 ### 5.3 Chapters, progress and "best source"
 
 Chapter lists are cached 10 minutes. Progress and read marks are stored per listing, and read
 chapter *numbers* are kept so they carry across sources (switching, merged copies). Cards look up
 each source's latest chapter lazily (only near the screen, 4 at a time, 2 retries) and link to the
 furthest-ahead listing.
+A listing whose chapters have no number (most doujins: one chapter called "Chapter", -1 in the engine) shows "1 chapter · Source";
+until Dec 26 it wrongly said "couldn't load", with a retry that had nothing to redo.
 
 A chapter counts as read when the reader saves it as finished: in scroll mode when the last page's bottom
 is in view (saved at once, not on the 2-second scroll save), in paged mode on the last page or end
@@ -915,6 +924,7 @@ Keep this list current: add items when they come up, remove them when done or dr
 - Status filter (needs per-series lookups).
 
 **Not yet verified against live sources**
+- Author search filled in from the engine's stored authors (Dec 26): the query matches the engine's code, but only ran on a fake engine.
 - Doujin collections (Dec 26): tested on made-up titles, a fake engine and in Playwright. How well Dan's sources answer a search for
   an artist's or circle's name isn't known; where they answer poorly, collections have gaps. Dragging not tried on an iPhone.
 - Continuous reading and auto-scroll (Dec 25): checked in Playwright, not on Dan's iPhone (whether swapping the address

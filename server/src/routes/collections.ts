@@ -1,5 +1,6 @@
 import { creatorKeys, creatorsIn, type Found, nextSlot, relatedTo, type Slot, slotsOf } from "../collections.js";
 import { parseDescription } from "../description.js";
+import { withKnownBy } from "../knownby.js";
 import { listSources, normalizeTitle, type Scope, searchAll, type SearchResult, type SourceHit } from "../search.js";
 import type { CollectionItem } from "../store.js";
 import { tidyTitle } from "../titles.js";
@@ -28,7 +29,7 @@ export function collectionsRoutes(ctx: AppContext): Collections {
     for (const [k, v] of searches) if (Date.now() - v.at > SEARCH_KEEP_MS) searches.delete(k);
     const have = searches.get(key);
     if (have) return have.value;
-    const value = searchAll(config, query, { fetchImpl, scope, onResult: report });
+    const value = searchAll(config, query, { fetchImpl, scope, onResult: report }).then((r) => withKnownBy(config, r, query, { fetchImpl, scope }));
     searches.set(key, { at: Date.now(), value });
     // When nothing answered, the next look asks again.
     value.then((r) => r.failed.length >= r.searched && searches.delete(key), () => searches.delete(key));

@@ -19,9 +19,13 @@ export const SelectionContext = createContext<Selection | null>(null);
 type Chapter = { state: "loading" } | { state: "error"; reason?: string } | { state: "done"; value: LatestChapter };
 type Queue = ReturnType<typeof createQueue>;
 
-function formatChapter(n: number | null): string {
-  if (n === null) return "no numbered chapters";
+function formatChapter(n: number): string {
   return `Ch. ${Number.isInteger(n) ? n : n.toFixed(1)}`;
+}
+
+/** For a listing whose chapters have no numbers (most doujins: one chapter just called "Chapter"). */
+function formatCount(count: number): string {
+  return count === 0 ? "No chapters" : count === 1 ? "1 chapter" : `${count} chapters`;
 }
 
 /** True once the element has scrolled near the screen. */
@@ -153,7 +157,14 @@ function Card({ group, queue, lookups, hideBad, onBad, onDismiss }: { group: Ser
       best = { mangaId: hit.mangaId, sourceName: hit.sourceName, n: c.value.latestNumber };
     }
   }
-  const target = best?.mangaId ?? candidates[0].mangaId;
+  // None has a numbered chapter: say what the first one that answered has instead.
+  const plain = best
+    ? null
+    : candidates.flatMap((h) => {
+        const c = chapters[h.mangaId];
+        return c?.state === "done" ? [{ mangaId: h.mangaId, sourceName: h.sourceName, count: c.value.chapterCount }] : [];
+      }).sort((a, b) => Number(b.count > 0) - Number(a.count > 0))[0];
+  const target = best?.mangaId ?? plain?.mangaId ?? candidates[0].mangaId;
   const lib = useLibraryIds();
   const hit = group.hits.find((h) => h.mangaId === target) ?? group.hits[0];
   const saved = group.hits.some((h) => lib.has(h.mangaId));
@@ -220,7 +231,7 @@ function Card({ group, queue, lookups, hideBad, onBad, onDismiss }: { group: Ser
           : lookups
             ? loading
               ? "checking sources…"
-              : (
+              : plain ? `${formatCount(plain.count)} · ${plain.sourceName}` : (
                 <span title={failReason ? `The source said: ${failReason}` : "The source didn't answer for this series."}>
                   {failReason && failReason.length <= 40 ? `${failReason.replace(/\.$/, "").toLowerCase()}` : "couldn't load"} ·{" "}
                   <button type="button" className="linkish inlineRetry" onClick={() => setTries((n) => n + 1)}>retry</button>
