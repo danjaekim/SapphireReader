@@ -1,9 +1,9 @@
-import { type BakaInfo, type MergedName, type SeriesData } from "../api";
+import { type BakaInfo, type Collection, type MergedName, type SeriesData } from "../api";
 import { tidyTitle } from "../titles";
 import { VersionChip } from "./versions";
 
 /** The less-used controls (18+, version, merges, MangaBaka match). The page owns the state and `dialog` (`useDialog`). */
-export function ManageSheet({ mangaId, data, baka, dialog, onAdultMark, onVersions, onUnmerge, onDisplay, onMerge, onMatch, onClose }: {
+export function ManageSheet({ mangaId, data, baka, dialog, onAdultMark, onVersions, onUnmerge, onDisplay, onMerge, collection, onCollection, onMatch, onClose }: {
   mangaId: number;
   data: SeriesData;
   baka: BakaInfo | null;
@@ -13,6 +13,9 @@ export function ManageSheet({ mangaId, data, baka, dialog, onAdultMark, onVersio
   onUnmerge: (m: MergedName) => void;
   onDisplay: () => void;
   onMerge: () => void;
+  collection: Collection | null;
+  /** Opens the collection to edit (starting one if there is none); null where collections don't apply. */
+  onCollection: (() => void) | null;
   onMatch: () => void;
   onClose: () => void;
 }) {
@@ -75,6 +78,13 @@ export function ManageSheet({ mangaId, data, baka, dialog, onAdultMark, onVersio
               </button>
             </div>
           </section>
+          {onCollection && (
+            <section>
+              <h4>Collection</h4>
+              <p className="muted small">{collection ? `Part of ${collection.name}.` : "Are there other parts of this, listed separately? Put them together in order. They stay separate works, unlike a merge."}</p>
+              <button type="button" className="button small secondary" onClick={onCollection}>{collection ? "Edit collection" : "Start a collection"}</button>
+            </section>
+          )}
           <section>
             <h4>MangaBaka</h4>
             <p className="muted small">

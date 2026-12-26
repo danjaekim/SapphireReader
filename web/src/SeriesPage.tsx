@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { forgetForYou } from "./Discover";
 import { CompareSheet, type CompareSide } from "./Merges";
 import { TrackerLinkCard } from "./Trackers";
-import { addToLibrary, type Alternative, alternatives, autoMangaBaka, type BakaInfo, categories as loadCategories, type Category, type ChapterInfo, coversChanged, favoriteTags, mangaBaka, markChapters, type MergedName, mergeTitle, removeFromLibrary, type SameSeries, series, type SeriesData, type SeriesGroup, seriesSaved, setAdultMark, setCopyPref, setDisplay, setFavoriteTags, setLiked, setMangaBaka, setPrimaryTags, setSeriesCategories, similar, type SimilarResult, thumbnailUrl, unmergeTitle } from "./api";
+import { addToLibrary, type Alternative, alternatives, autoMangaBaka, type BakaInfo, categories as loadCategories, type Category, type ChapterInfo, coversChanged, favoriteTags, mangaBaka, markChapters, type MergedName, mergeTitle, removeFromLibrary, type SameSeries, series, type SeriesData, type SeriesGroup, seriesSaved, setAdultMark, setCopyPref, setDisplay, setFavoriteTags, setLiked, setMangaBaka, setPrimaryTags, setSeriesCategories, similar, startCollection, type SimilarResult, thumbnailUrl, unmergeTitle } from "./api";
 import { readHere, useOffline } from "./connection";
 import { applyCopies, copyGroups, defaultCopy } from "./copies";
 import { canonKey } from "./genres";
 import { numberOf, OfflineHome, saveManyOffline, useOfflineChapters } from "./offline";
-import { goBack, readHref } from "./route";
+import { collectionHref, goBack, navigate, readHref } from "./route";
 import { AlsoOn } from "./series/AlsoOn";
 import { BakaSheet } from "./series/BakaSheet";
 import { ChapterList, type MarkOffer, type PhoneSaving } from "./series/ChapterList";
@@ -18,6 +18,7 @@ import { LoadError, PinBar, SideFacts } from "./series/PageParts";
 import { SameSeriesCard, SimilarSection } from "./series/Similar";
 import { Tags } from "./series/Tags";
 import { AltTitles, chapterLabel, SeriesSkeleton } from "./series/parts";
+import { CollectionStrip, useCollection } from "./series/CollectionStrip";
 import { DisplaySheet } from "./series/versions";
 import { resetHiddenCache, useRating } from "./shared";
 import { tidyTitle } from "./titles";
@@ -236,6 +237,8 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
       cancelled = true;
     };
   }, [mangaId, loaded, subsetTry, similarRun, offline]);
+
+  const inCollection = useCollection(mangaId, loaded && !offline && adultUnlocked && data?.adult === true);
 
   // Bumped after a merge, so "Also on" looks again under every merged name.
   const [altRun, setAltRun] = useState(0);
@@ -640,6 +643,16 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
                     onUnmerge={(m) => changeMerge(() => unmergeTitle(mangaId, m.key), `Unmerged ${tidyTitle(m.title)}.`)}
                     onDisplay={() => { setManaging(false); setEditing(true); }}
                     onMerge={() => { setManaging(false); setMerging(true); }}
+                    collection={inCollection}
+                    onCollection={data.adult && adultUnlocked ? async () => {
+                      try {
+                        const id = inCollection?.id ?? (await startCollection(mangaId)).id;
+                        setManaging(false);
+                        navigate(collectionHref(id, true));
+                      } catch (e) {
+                        toastError(e instanceof Error ? e.message : "Couldn't start a collection.");
+                      }
+                    } : null}
                     onMatch={() => { setManaging(false); setBakaPicking(true); }}
                     onClose={() => setManaging(false)}
                   />
@@ -809,6 +822,8 @@ export function SeriesPage({ mangaId, adultUnlocked = false }: { mangaId: number
                   </div>
                 )}
               </div>
+
+              {inCollection && <CollectionStrip collection={inCollection} />}
 
               {single && !data.saved ? (
                 <OneChapter

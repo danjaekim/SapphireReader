@@ -8,7 +8,20 @@ export const PAGES = 8;
 /** A series with a very long chapter list. */
 export const LONG = 1900;
 export const LONG_CHAPTERS = 1200;
-const chaptersIn = (mangaId) => (mangaId === LONG ? LONG_CHAPTERS : CHAPTERS);
+/** Doujins on an 18+ source, one chapter each: parts of one series listed separately, and another work by the same people. */
+const GALLERY = "9";
+export const DOUJINS = {
+  3000: "[Shiokaze (Minato Ren)] Natsu no Umi | Summer Sea [English]",
+  3001: "[Shiokaze (Minato Ren)] Natsu no Umi 2 | Summer Sea 2 [English] [Digital]",
+  3002: "[Shiokaze (Minato Ren)] Natsu no Umi 3 | Summer Sea 3 [English]",
+  3003: "[Minato Ren] Summer Sea Ch. 4 [English]",
+  3004: "[Shiokaze (Minato Ren)] Natsu no Umi After | Summer Sea After [English]",
+  3005: "[Shiokaze (Minato Ren)] Natsu no Umi 1-3 | Summer Sea 1-3 [English]",
+  3006: "[Shiokaze (Minato Ren)] Natsu no Umi 2 | Summer Sea 2 [English] [Decensored]",
+  3007: "[Shiokaze (Minato Ren)] Night at the Harbor [English]",
+  3008: "[Shiokaze (Minato Ren)] The Quiet Shore [English]",
+};
+const chaptersIn = (mangaId) => (mangaId === LONG ? LONG_CHAPTERS : DOUJINS[mangaId] ? 1 : CHAPTERS);
 export const chapterId = (mangaId, number) => mangaId * 10_000 + number;
 export const sourceOf = (mangaId) => 1 + (mangaId % SOURCES.length);
 const FIRST = ["Iron", "Crimson", "Silent", "Returning", "Hidden", "Broken", "Azure", "Last", "Endless", "Fallen", "Golden", "Night"];
@@ -52,8 +65,8 @@ const chapters = (mangaId) =>
 
 const manga = (id) => ({
   id,
-  sourceId: String(sourceOf(id)),
-  title: titleOf(id),
+  sourceId: DOUJINS[id] ? GALLERY : String(sourceOf(id)),
+  title: DOUJINS[id] ?? titleOf(id),
   thumbnailUrl: "/thumbnail",
   author: "A. Author",
   artist: "B. Artist",
@@ -62,6 +75,7 @@ const manga = (id) => ({
   status: "ONGOING",
   initialized: true,
   realUrl: "https://example.com/series",
+  ...(DOUJINS[id] ? { author: null, artist: null, genre: ["Romance", "Beach"], description: "Groups: Shiokaze\nArtists: Minato Ren\nPages: 8" } : {}),
 });
 
 function answer(query, v) {
@@ -71,6 +85,10 @@ function answer(query, v) {
     const source = Number(v.input.source);
     const list = Array.from({ length: 12 }, (_, i) => 2000 + (page - 1) * 48 + i * 4 + (source - 1)).filter((id) => id < 2144);
     const wanted = (v.input.query ?? "").toLowerCase();
+    if (v.input.source === GALLERY) {
+      const found = page > 1 ? [] : Object.entries(DOUJINS).filter(([, t]) => t.toLowerCase().includes(wanted));
+      return { fetchSourceManga: { mangas: found.map(([id, title]) => ({ id: Number(id), title, thumbnailUrl: "/thumbnail" })), hasNextPage: false } };
+    }
     const mangas = list.filter((id) => titleOf(id).toLowerCase().includes(wanted)).map((id) => ({ id, title: titleOf(id), thumbnailUrl: "/thumbnail" }));
     return { fetchSourceManga: { mangas, hasNextPage: page < 3 } };
   }
@@ -84,7 +102,7 @@ function answer(query, v) {
   if (query.includes("chapters(condition")) return { chapters: { nodes: chapters(v.id) } };
   if (query.includes("manga(id")) return { manga: manga(v.id) };
   if (/\bsources\s*\{/.test(query)) {
-    return { sources: { nodes: SOURCES.map((name, i) => ({ id: String(i + 1), name, lang: "en", isNsfw: false })) } };
+    return { sources: { nodes: [...SOURCES.map((name, i) => ({ id: String(i + 1), name, lang: "en", isNsfw: false })), { id: GALLERY, name: "Gallery", lang: "en", isNsfw: true }] } };
   }
   return {};
 }

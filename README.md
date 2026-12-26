@@ -18,6 +18,8 @@ What it does:
   to a source that's further ahead, or to a preferred version (for example Uncensored).
 - Discover: For you (taste-based rows, cached and refreshable), Popular, Latest, genre browsing.
 - A separate, PIN-protected 18+ mode (shown in the menu as "Debug mode") with its own library, Discover and recommendations, unlocked with the PIN or Face ID (a passkey, on the https address).
+- Doujin collections (18+ mode): parts of one series that a site lists separately are linked automatically, in order, with the next
+  part offered at the end of the reader and a page to correct them by hand.
 - Downloads to the NAS (auto-download next chapters, auto-delete after reading), and an offline mode on phones:
   save chapters to the phone, read them with no connection, and your place syncs when you're back.
 - Sources and Settings pages: extensions, source health, hidden and favorite tags, light theme, updates, backups and restore.

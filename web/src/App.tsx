@@ -10,6 +10,7 @@ import { AdultIcon, BellIcon, DiscoverIcon, DownloadIcon, HistoryIcon, HomeIcon,
 import { AdultButton, AdultDialog } from "./AdultLock";
 import { BackupCard } from "./Backups";
 import { adultState, lockAdult, type AdultState } from "./api";
+import { CollectionPage } from "./CollectionPage";
 import { Discover, forgetForYou } from "./Discover";
 import { Downloads } from "./Downloads";
 import { Home } from "./Home";
@@ -506,8 +507,8 @@ export function App() {
   useEffect(() => {
     document.title = route.name === "page" ? (page === "home" ? "Sapphire" : `${TITLES[page!]} · Sapphire`) : "Sapphire";
     // Series pages start at the top; remembered result lists restore their own position.
-    if (route.name === "series") window.scrollTo(0, 0);
-  }, [route.name, page, route.name === "series" ? route.mangaId : 0]);
+    if (route.name === "series" || route.name === "collection") window.scrollTo(0, 0);
+  }, [route.name, page, route.name === "series" ? route.mangaId : route.name === "collection" ? route.id : 0]);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [adultOpen, setAdultOpen] = useState(false);
@@ -543,20 +544,20 @@ export function App() {
       <div className="reading">
         <div className="readerMenu">{nav}</div>
         <ErrorBoundary resetKey={window.location.hash}>
-          <Reader mangaId={route.mangaId} chapterId={route.chapterId} startPage={route.page} onMenu={() => setMenuOpen(true)} />
+          <Reader key={route.mangaId} mangaId={route.mangaId} chapterId={route.chapterId} startPage={route.page} onMenu={() => setMenuOpen(true)} />
         </ErrorBoundary>
         <Toaster />
       </div>
     );
   }
 
-  const wide = route.name === "series" ? true : WIDE.includes(page!);
+  const wide = route.name !== "page" ? true : WIDE.includes(page!);
   const scopeTag = String(adult.unlocked);
 
   return (
     <div className="shell">
       <Toaster />
-      <TopBar title={route.name === "series" ? "Sapphire" : page === "home" ? "Sapphire" : TITLES[page!]} onMenu={() => setMenuOpen(true)} />
+      <TopBar title={route.name !== "page" ? "Sapphire" : page === "home" ? "Sapphire" : TITLES[page!]} onMenu={() => setMenuOpen(true)} />
       {nav}
       {!offline && <StartupProblem />}
       {offline && (
@@ -569,7 +570,9 @@ export function App() {
         {route.name === "series" ? (
           // Offline too: the same series page, from the copy saved with its chapters (on-device chapters only).
           <SeriesPage mangaId={route.mangaId} adultUnlocked={adult.unlocked} />
-        ) : offline && page !== "downloads" ? (
+        ) : route.name === "collection" && !offline ? (
+          <CollectionPage key={`${route.id}-${scopeTag}`} id={route.id} editing={route.edit} />
+        ) : route.name === "collection" || (offline && page !== "downloads") ? (
           <>
             <h2>On this device</h2>
             <OfflineHome adult={adult.unlocked} />
@@ -606,7 +609,7 @@ export function App() {
         )}
         </ErrorBoundary>
       </main>
-      <TabBar current={route.name === "series" ? null : page} updates={updates} />
+      <TabBar current={route.name === "page" ? page : null} updates={updates} />
     </div>
   );
 }

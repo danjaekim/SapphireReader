@@ -19,6 +19,7 @@ const PAGES: PageName[] = ["home", "search", "library", "discover", "discover-18
 export type Route =
   | { name: "page"; page: PageName; params: URLSearchParams }
   | { name: "series"; mangaId: number }
+  | { name: "collection"; id: number; edit: boolean }
   | { name: "read"; mangaId: number; chapterId: number; page?: number };
 
 /**
@@ -29,6 +30,8 @@ export function parseHash(hash: string): Route {
   const [path, query = ""] = hash.replace(/^#/, "").split("?");
   const series = /^\/series\/(\d+)$/.exec(path);
   if (series) return { name: "series", mangaId: Number(series[1]) };
+  const collection = /^\/collection\/(\d+)$/.exec(path);
+  if (collection) return { name: "collection", id: Number(collection[1]), edit: new URLSearchParams(query).get("edit") === "1" };
   const read = /^\/read\/(\d+)\/(\d+)$/.exec(path);
   if (read) {
     const raw = new URLSearchParams(query).get("page");
@@ -75,6 +78,8 @@ export const mbTagHref = (tag: MbTagParam, adult = false) => pageHref(adult ? "d
 export const searchHref = (q: string) => pageHref("search", { q });
 
 export const seriesHref = (mangaId: number) => `#/series/${mangaId}`;
+/** A doujin collection, or the page to edit it. */
+export const collectionHref = (id: number, edit = false) => `#/collection/${id}${edit ? "?edit=1" : ""}`;
 /** Opens the reader at your saved place; `page` (counted from 0, so 0 is the first page) jumps straight to that page. */
 export const readHref = (mangaId: number, chapterId: number, page?: number) => `#/read/${mangaId}/${chapterId}${page !== undefined && page >= 0 ? `?page=${page}` : ""}`;
 

@@ -2,11 +2,14 @@ import { useDialog } from "./useDialog";
 import { Loading } from "./Loading";
 import { tidyTitle } from "./titles";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type TouchEvent } from "react";
-import { chapterPages, saveProgress, series, seriesSaved, setLiked, setReaderPrefs, type PrefsScope, type ReaderPrefs, type SeriesData } from "./api";
+import { chapterPages, saveProgress, series, seriesSaved, setLiked, setReaderPrefs, thumbnailUrl, type PrefsScope, type ReaderPrefs, type SeriesData } from "./api";
 import { DownloadButton } from "./series/OneChapter";
 import { applyCopies } from "./copies";
+import { entryLabel, openEntry } from "./collections";
+import { useCollection } from "./series/CollectionStrip";
+import { toastError } from "./toast";
 import { SwitchSource } from "./SwitchSource";
-import { backTo, readHref, replaceHash, seriesHref } from "./route";
+import { backTo, collectionHref, readHref, replaceHash, seriesHref } from "./route";
 import { useSeriesDownloads } from "./useDownloads";
 import { OfflineButton, autoRemoveOn, removeOffline, useOfflineChapters } from "./offline";
 import { useOffline } from "./connection";
@@ -521,14 +524,60 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
     return c ? chapterText(c) : "";
   };
 
+  // A doujin's next part is listed as a series of its own: after the last chapter, the collection says what follows.
+  const collection = useCollection(mangaId, !!pages && !!chapter && !next && !offline && data?.adult === true);
+  const nextPart = collection && collection.next !== null ? collection.entries[collection.next] : null;
+  const upcoming = useRef<{ mangaId: number; chapter: Promise<number> } | null>(null);
+  const findPart = (id: number) => {
+    if (upcoming.current?.mangaId !== id) {
+      const chapter = openEntry(id);
+      // A failed look isn't kept, so tapping tries again.
+      chapter.catch(() => (upcoming.current = null));
+      upcoming.current = { mangaId: id, chapter };
+    }
+    return upcoming.current!.chapter;
+  };
+  const nearEnd = !!pages && (atEnd || current >= pages.length - 4);
+  useEffect(() => {
+    if (nearEnd && nextPart) findPart(nextPart.mangaId).then((c) => chapterPages(nextPart.mangaId, c)).catch(() => {});
+  }, [nearEnd, nextPart?.mangaId]);
+  const [turning, setTurning] = useState(false);
+  async function goPart(id: number) {
+    const done = save.current(false, true);
+    setTurning(true);
+    try {
+      const to = await findPart(id);
+      if (done && autoRemoveOn() && savedHere?.some((x) => x.chapterId === chapterId)) void removeOffline(chapterId);
+      // Takes this one's place, so Back returns to the series page you started from.
+      replaceHash(readHref(id, to));
+    } catch {
+      setTurning(false);
+      toastError("Couldn't open the next part. Try again.");
+    }
+  }
+
   const endScreen = (
     <div className="readerEnd">
-      <p className="muted">{chapter ? `End of ${chapterText(chapter)}` : ""}</p>
+      <p className="muted">{chapter ? `End of ${data?.chapters.length === 1 && data.adult ? tidyTitle(data.manga.title) : chapterText(chapter)}` : ""}</p>
       {next ? (
         <a className="button nextChapter" href={readHref(mangaId, next.id)} onClick={(e) => { e.preventDefault(); go(next, true); }}>Next: {chapterText(next)} →</a>
       ) : (
         <>
-          {offline ? <p className="muted">That's the last chapter saved on this device. More can be saved next time you're online.</p> : <p className="muted">You're caught up. Sapphire will alert you when a new chapter comes out{data?.inLibrary ? "" : " if you add this series to your library"}.</p>}
+          {nextPart ? (
+            <div className="nextPart">
+              <img src={thumbnailUrl(nextPart.mangaId)} alt="" width={84} height={126} />
+              <div>
+                <span className="muted small">Next in collection</span>
+                <strong>{tidyTitle(nextPart.title)}</strong>
+                <span className="muted small">{entryLabel(nextPart)}</span>
+              </div>
+              <button type="button" className="button" disabled={turning} onClick={(e) => { e.stopPropagation(); void goPart(nextPart.mangaId); }}>
+                {turning ? "Opening…" : nextPart.kind === "part" ? `Read part ${nextPart.label} →` : "Read it →"}
+              </button>
+            </div>
+          ) : collection ? (
+            <p className="muted">That's the last one in {collection.name}.</p>
+          ) : offline ? <p className="muted">That's the last chapter saved on this device. More can be saved next time you're online.</p> : <p className="muted">You're caught up. Sapphire will alert you when a new chapter comes out{data?.inLibrary ? "" : " if you add this series to your library"}.</p>}
           {data && (
             <button
               type="button"
@@ -546,7 +595,10 @@ export function Reader({ mangaId, chapterId, startPage, onMenu }: { mangaId: num
           )}
         </>
       )}
-      <a className="linkish" href={seriesHref(mangaId)} onClick={(e) => { e.preventDefault(); backTo(seriesHref(mangaId)); }}>All chapters</a>
+      <div className="endLinks">
+        {collection && <a className="linkish" href={collectionHref(collection.id)} onClick={(e) => { e.preventDefault(); backTo(collectionHref(collection.id)); }}>View collection</a>}
+        <a className="linkish" href={seriesHref(mangaId)} onClick={(e) => { e.preventDefault(); backTo(seriesHref(mangaId)); }}>{collection ? "Back to the series" : "All chapters"}</a>
+      </div>
     </div>
   );
 

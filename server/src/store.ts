@@ -184,6 +184,15 @@ export interface CategorySnapshot {
   members: number[];
 }
 
+export interface CollectionItem {
+  mangaId: number;
+  title: string;
+  sourceId: string;
+  sourceName: string;
+  label: string;
+  pos: number | null;
+}
+
 /** Everything Sapphire remembers, in one SQLite file on the NAS volume. */
 export class Store {
   private db: DatabaseSync;
@@ -376,6 +385,14 @@ export class Store {
     }
     if ((this.db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version < SCHEMA_VERSION) this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     this.db.exec("CREATE TABLE IF NOT EXISTS rec_cache (kind TEXT NOT NULL, adult INTEGER NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY (kind, adult))");
+    // Doujin collections: separately listed works that are parts of one series. A listing left out by hand stays as
+    // 'out', so it isn't found again; `edited` ones keep your name, order and labels (`pos`) when new parts turn up.
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS collections (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, creators TEXT NOT NULL DEFAULT '[]', edited INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS collection_items (collection_id INTEGER NOT NULL, manga_id INTEGER NOT NULL, title TEXT NOT NULL, source_id TEXT NOT NULL, source_name TEXT NOT NULL, label TEXT NOT NULL, pos INTEGER, state TEXT NOT NULL DEFAULT 'in', PRIMARY KEY (collection_id, manga_id));
+      CREATE INDEX IF NOT EXISTS collection_items_manga ON collection_items (manga_id);
+      CREATE TABLE IF NOT EXISTS collection_checks (manga_id INTEGER PRIMARY KEY, next_at INTEGER NOT NULL);
+    `);
   }
 
   private inTransaction = false;
@@ -418,6 +435,63 @@ export class Store {
     return this.db
       .prepare(`SELECT manga_id AS mangaId, title, source_id AS sourceId, source_name AS sourceName, group_key AS groupKey FROM seen_listings WHERE group_key IN (${groupKeys.map(() => "?").join(",")})`)
       .all(...groupKeys) as { mangaId: number; title: string; sourceId: string; sourceName: string; groupKey: string }[];
+  }
+
+  // ---- Doujin collections ----
+  /** The collection this listing is in, if any. */
+  collectionOf(mangaId: number): number | null {
+    const r = this.db.prepare("SELECT collection_id AS id FROM collection_items WHERE manga_id = ? AND state = 'in' ORDER BY collection_id LIMIT 1").get(mangaId) as { id: number } | undefined;
+    return r?.id ?? null;
+  }
+  collection(id: number): { id: number; name: string; creators: string[]; edited: boolean; items: CollectionItem[]; out: CollectionItem[] } | null {
+    const c = this.db.prepare("SELECT id, name, creators, edited FROM collections WHERE id = ?").get(id) as { id: number; name: string; creators: string; edited: number } | undefined;
+    if (!c) return null;
+    const rows = this.db
+      .prepare("SELECT manga_id AS mangaId, title, source_id AS sourceId, source_name AS sourceName, label, pos, state FROM collection_items WHERE collection_id = ? ORDER BY rowid")
+      .all(id) as unknown as (CollectionItem & { state: string })[];
+    const pick = (state: string) => rows.filter((r) => r.state === state).map(({ state: _, ...r }) => r);
+    return { id: c.id, name: c.name, creators: JSON.parse(c.creators) as string[], edited: c.edited === 1, items: pick("in"), out: pick("out") };
+  }
+  /** Writes a whole collection (a new one when `id` is null) and returns its id. A listing is in one collection at a time. */
+  saveCollection(c: { id: number | null; name: string; creators: string[]; edited: boolean; items: CollectionItem[]; out: CollectionItem[] }): number {
+    return this.transaction(() => {
+      let id = c.id;
+      if (id === null) id = Number(this.db.prepare("INSERT INTO collections (name, creators, edited) VALUES (?, ?, ?)").run(c.name, JSON.stringify(c.creators), c.edited ? 1 : 0).lastInsertRowid);
+      else
+        this.db
+          .prepare("INSERT INTO collections (id, name, creators, edited) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, creators = excluded.creators, edited = excluded.edited")
+          .run(id, c.name, JSON.stringify(c.creators), c.edited ? 1 : 0);
+      this.db.prepare("DELETE FROM collection_items WHERE collection_id = ?").run(id);
+      const elsewhere = this.db.prepare("DELETE FROM collection_items WHERE manga_id = ? AND state = 'in'");
+      const add = this.db.prepare("INSERT OR IGNORE INTO collection_items (collection_id, manga_id, title, source_id, source_name, label, pos, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+      for (const i of c.items) {
+        elsewhere.run(i.mangaId);
+        add.run(id, i.mangaId, i.title, i.sourceId, i.sourceName, i.label, i.pos, "in");
+      }
+      for (const i of c.out) add.run(id, i.mangaId, i.title, i.sourceId, i.sourceName, i.label, null, "out");
+      this.db.exec("DELETE FROM collections WHERE id NOT IN (SELECT collection_id FROM collection_items WHERE state = 'in')");
+      this.db.exec("DELETE FROM collection_items WHERE collection_id NOT IN (SELECT id FROM collections)");
+      return id;
+    });
+  }
+  deleteCollection(id: number): void {
+    this.transaction(() => {
+      this.db.prepare("DELETE FROM collection_items WHERE collection_id = ?").run(id);
+      this.db.prepare("DELETE FROM collections WHERE id = ?").run(id);
+    });
+  }
+  /** Whether it's time to look for related entries of this listing (again). */
+  collectionCheckDue(mangaId: number, now = Date.now()): boolean {
+    const r = this.db.prepare("SELECT next_at AS at FROM collection_checks WHERE manga_id = ?").get(mangaId) as { at: number } | undefined;
+    return !r || r.at <= now;
+  }
+  setCollectionCheck(mangaIds: number[], nextAt: number): void {
+    const put = this.db.prepare("INSERT INTO collection_checks (manga_id, next_at) VALUES (?, ?) ON CONFLICT(manga_id) DO UPDATE SET next_at = excluded.next_at");
+    this.transaction(() => mangaIds.forEach((id) => put.run(id, nextAt)));
+  }
+  /** Whether anything of this title was finished on any listing of it. */
+  titleRead(title: string): boolean {
+    return this.db.prepare("SELECT 1 FROM read_numbers WHERE title_key = ? LIMIT 1").get(normalizeTitle(title)) !== undefined;
   }
 
   versionOf(mangaId: number): string | null {

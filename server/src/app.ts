@@ -16,6 +16,7 @@ import { Store } from "./store.js";
 import { adultRoutes } from "./routes/adult.js";
 import { browseRoutes } from "./routes/browse.js";
 import { checksRoutes } from "./routes/checks.js";
+import { collectionsRoutes } from "./routes/collections.js";
 import { coversRoutes } from "./routes/covers.js";
 import { downloadsRoutes } from "./routes/downloads.js";
 import { libraryRoutes } from "./routes/library.js";
@@ -99,6 +100,7 @@ export async function buildApp(config: Config, options: AppOptions = {}): Promis
   ctx.recs = recsRoutes(ctx);
   ctx.merges = mergesRoutes(ctx);
   ctx.similar = similarRoutes(ctx);
+  ctx.collections = collectionsRoutes(ctx);
   ctx.mangabaka = mangabakaRoutes(ctx);
   downloadsRoutes(ctx);
   ctx.checks = checksRoutes(ctx);

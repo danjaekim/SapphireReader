@@ -1,4 +1,4 @@
-import { type EngineSource, listSources, normalizeTitle, type Scope, searchAll, type SeriesGroup } from "../search.js";
+import { type EngineSource, listSources, normalizeTitle, type Scope, type SeriesGroup } from "../search.js";
 import type { BakaSeries } from "../mangabaka.js";
 import { parseDescription } from "../description.js";
 import { bakaVector, boostFrom, cosine } from "../bakatags.js";
@@ -78,7 +78,7 @@ export function similarRoutes(ctx: AppContext): Similar {
     }
     const rows = await Promise.all(
       picks.slice(0, 3).map(async (p) => {
-        const r = await searchAll(config, p.value, { fetchImpl, scope, onResult: report }).catch(() => null);
+        const r = await ctx.collections.searchFor(p.value, scope).catch(() => null);
         const groups = (r?.groups ?? []).filter((g) => g.key !== selfKey && !g.hits.some((h) => h.mangaId === selfId)).slice(0, 18);
         return { label: FACET_ROWS[p.label], value: p.value, groups };
       }),
@@ -99,12 +99,15 @@ export function similarRoutes(ctx: AppContext): Similar {
       const debug = req.query.debug === "1";
       const finish = async (c: { groups: unknown[]; basedOn: string[]; primary?: PrimaryInfo; facetRows?: FacetRow[] }) => {
         const split = ctx.merges.splitSame(manga.title, c.groups as SeriesGroup[]);
-        const shown = await withoutHidden(split.groups);
+        // Entries of its own collection have the strip further up.
+        const parts = ctx.collections.idsWith(id);
+        const other = (g: SeriesGroup) => !g.hits.some((h) => parts.has(h.mangaId));
+        const shown = await withoutHidden(split.groups.filter(other));
         const shownKeys = new Set(shown.map((g) => g.key));
         const facetRows = [];
         for (const r of c.facetRows ?? []) {
           // A series already in the main grid isn't repeated in a row below it.
-          const groups = (await withoutHidden(r.groups)).filter((g) => !shownKeys.has(g.key));
+          const groups = (await withoutHidden(r.groups.filter(other))).filter((g) => !shownKeys.has(g.key));
           if (groups.length > 0) facetRows.push({ ...r, groups });
         }
         const primaryOut = c.primary

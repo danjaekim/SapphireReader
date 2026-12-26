@@ -712,3 +712,37 @@ export interface Rating {
 }
 export const ratingsFor = (titles: string[], alts?: Record<string, string[]>) =>
   send("POST", "/api/ratings", { titles, alts }) as Promise<{ ratings: Record<string, Rating> }>;
+
+/** One spot in a doujin collection; several uploads of the same part share it (`ids`). */
+export interface CollectionEntry {
+  /** The upload to open. */
+  mangaId: number;
+  ids: number[];
+  title: string;
+  sourceName: string;
+  label: string;
+  kind: "part" | "extra" | "comp";
+  copies: number;
+  read: boolean;
+}
+export interface Collection {
+  id: number;
+  name: string;
+  /** The artist and circle. */
+  by: string[];
+  /** You changed it by hand. */
+  edited: boolean;
+  entries: CollectionEntry[];
+  /** Where the series asked about is, and what follows it (indexes in `entries`). */
+  current: number | null;
+  next: number | null;
+  removed: { mangaId: number; title: string; sourceName: string; label: string }[];
+}
+export const seriesCollection = (mangaId: number) => getJson<{ collection: Collection | null }>(`/api/manga/${mangaId}/collection`);
+export const startCollection = (mangaId: number) => send("POST", `/api/manga/${mangaId}/collection`) as Promise<{ id: number }>;
+export const collection = (id: number) => getJson<{ collection: Collection }>(`/api/collections/${id}`);
+export const saveCollection = (id: number, c: { name: string; entries: { ids: number[]; label: string; title?: string; sourceId?: string; sourceName?: string }[]; removed: number[] }) =>
+  send("PUT", `/api/collections/${id}`, c) as Promise<{ collection: Collection }>;
+export const resetCollection = (id: number) => send("POST", `/api/collections/${id}/reset`) as Promise<{ collection: Collection | null; mangaId: number }>;
+export const moreForCollection = (id: number) =>
+  getJson<{ by: string[]; answered: boolean; items: { mangaId: number; title: string; sourceId: string; sourceName: string; shown: string }[] }>(`/api/collections/${id}/more`);

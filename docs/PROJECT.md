@@ -93,6 +93,7 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | `routes/taste.ts`, `routes/recs.ts` | Hidden, favorite and primary tags and taste signals; For you and its caching, like, not interested. |
 | `routes/similar.ts`, `routes/mangabaka.ts` | Similar; MangaBaka matching, tag browsing, taste vectors and Similar picks. |
 | `routes/merges.ts` | Merges, versions, suggested merges, `refreshAliases`. |
+| `routes/collections.ts` | Doujin collections (§5.11): finding related entries, the strip, the edit page, and `searchFor`, the search shared with Similar's rows. |
 | `routes/adult.ts` | 18+ lock, PIN and passkeys, 18+ marks. |
 | `routes/downloads.ts`, `routes/covers.ts` | NAS downloads and chapter pages; covers. |
 | `routes/system.ts` | Health, status, app and engine updates, changelog, backups, trackers, test alert. |
@@ -116,6 +117,7 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | `tracker.ts` | AniList tracking (token, search, set progress). |
 | `bakatags.ts` | MangaBaka tag vectors, cosine, taste vector, `boostFrom`. |
 | `mergehints.ts` | Suggested merges: `splitVersion` ("X (Uncensored)" → base + label), `suggestMerges` (pairs by same MangaBaka entry, same base name, or same tidied doujin name via `shownKey`), `pairKey`. |
+| `collections.ts` | Doujin collections from names alone: `readTitle` (name → base + part), `relatedTo`, `placeOf` (label → order), `slotsOf` (reading order, copies sharing a spot), `nextSlot`. |
 | `mangabaka.ts` | MangaBaka client on the **v1** API (`search`, `series`, `similar`, `byTag`) (v2 records have no tags and no plain title; verified live Nov 23) (spaced calls: search 2.5s apart, others 0.5s), tolerant parsing of `tags_v2` (name, path, weight, genre, spoiler), content rating, provider ids; `findOnBaka` matching. |
 | `covers.ts` | `CoverCache`: small WebP copies of covers (through `sharp`), kept on disk. |
 | `answers.ts` | `AnswerCache`: keeps Search, genre and Discover lists for a few minutes. |
@@ -133,12 +135,13 @@ Sapphire server --> ntfy (push)    --> AniList / MangaUpdates (ratings, recommen
 | --- | --- |
 | `Backups.tsx` | Settings > Backup: the list, second place status, restore sheet. |
 | `main.tsx`, `App.tsx` | Entry, shell (side menu on desktop; top bar, drawer and bottom tab bar on phones), routing, Settings page sections (theme, automation, hidden tags, favorite tags, notifications, backups, updates), `<Toaster/>`. |
-| `route.ts` | Hash routes: `#/` pages (`home, search, library, discover, discover-18, downloads, updates, history, sources, status`=Settings, `merges`), `#/series/:id`, `#/read/:id/:chapter` (`?page=N`, counted from 0, opens that page; with no `page` it resumes your saved place). |
+| `route.ts` | Hash routes: `#/` pages (`home, search, library, discover, discover-18, downloads, updates, history, sources, status`=Settings, `merges`), `#/series/:id`, `#/collection/:id` (`?edit=1` edits it), `#/read/:id/:chapter` (`?page=N`, counted from 0, opens that page; with no `page` it resumes your saved place). |
 | `ErrorBoundary.tsx` | Error screen (Reload, Go to Home) when a page crashes while drawing: one inside the menus that clears when you go elsewhere, one around the whole app. |
 | `offlineLock.ts` | 18+ unlock with no NAS: local PIN hash, passkey ids, last known lock state. |
 | `connection.ts` | Online/offline state (`apiFetch`, `useOffline`), the offline progress queue and its flush. |
 | `api.ts` | Typed client for every endpoint, `thumbnailUrl` (card, small or full size, with a cover version bump after merges). |
 | `Home.tsx`, `Search.tsx`, `SearchStart.tsx`, `Library.tsx`, `Discover.tsx`, `Updates.tsx`, `History.tsx`, `Liked.tsx`, `Downloads.tsx`, `Sources.tsx`, `SeriesPage.tsx`, `Reader.tsx`, `Trackers.tsx`, `AdultLock.tsx` (PIN pad, Face ID button and setup), `passkey.ts` (browser side of passkeys), `Merges.tsx` | The pages. `SwitchSource.tsx` is the switch button for a source that's down (§5.7). `Merges.tsx` also exports `CompareSheet`, the side-by-side compare used before any suggested merge. |
+| `CollectionPage.tsx`, `collections.ts` | A collection's page and its edit mode (drag to reorder, Add an entry sheet); labels and which chapter an entry opens at. The strip is `series/CollectionStrip.tsx`. |
 | `series/` | The series page's pieces; `SeriesPage.tsx` keeps the state, loading and actions and passes them down. `ChapterList.tsx` (tools, notices, rows), `OneChapter.tsx` (page previews for one-chapter series, `DownloadButton`), `Tags.tsx`, `ManageSheet.tsx` (⋯), `versions.tsx` (`VersionChip`, `DisplaySheet`), `BakaSheet.tsx`, `MergeSheet.tsx`, `AlsoOn.tsx`, `Similar.tsx` (also "Same series, another listing?"), `PageParts.tsx` (`PinBar`, `LoadError`, `SideFacts`), `parts.tsx` (chapter labels, names, skeletons). |
 | `Results.tsx` | The card grid used everywhere (lazy chapter lookups for near-screen cards, ratings badge, add-to-library, Not interested, Select mode). |
 | `FilterBar.tsx`, `SortSelect.tsx`, `genres.ts` | Sticky filter bar: tabs, genre sheet, source sheet, sort. |
@@ -181,6 +184,7 @@ not contain anything asynchronous. Use `store.libraryItem(id)` for one series; `
 | `adult_passkeys` | Passkeys that can unlock 18+ mode: credential id, public key, signature counter, transports, name. Public keys only. |
 | `merge_dismissed` | Suggested-merge pairs answered "Not the same" (`pair` = sorted title keys), never suggested again. |
 | `listing_versions`, `version_prefs` | Version labels per listing (Uncensored, Censored…) and the preferred version per series. |
+| `collections`, `collection_items`, `collection_checks` | Doujin collections: name, makers and whether you edited it; its listings with part label, position (`pos`, once arranged) and `state` (`in`, or `out` = taken out by you); when to look for related entries of a listing again. |
 | `seen_listings` | Listings found together as "Also on", so each copy lists the others. |
 | `likes`, `not_interested` | Likes (count toward For you) and "Not interested" (never suggested; tags count against). |
 | `rec_cache` | Saved For you answers per kind and page. |
@@ -236,6 +240,12 @@ Schema changes are made in the `Store` constructor with `CREATE TABLE IF NOT EXI
   marks nothing. Chapters more than one back become empty boxes of the same height; scrolling back brings them back. Previous,
   Next and the chapter picker still open a chapter fresh. The end screen shows after the last chapter, or when the
   next one can't be loaded.
+- **Doujin collections** (Dan, Dec 26; 18+ doujins only for now): parts of one series that a site lists as separate series.
+  The series page shows them in a strip under the buttons (order, which one you're on, read, next), with **View all** for the
+  collection's page: progress, Start/Continue, every part, compilations on their own below. At the end of the reader, a
+  "Next in collection" card opens the next part. **Edit** renames, reorders (drag, or arrow keys on the handle), relabels,
+  splits copies, removes, puts back and adds entries (more by the same artist, a search, or a series address); **Reset to
+  automatic** drops your changes. The series page's Manage sheet starts one by hand when nothing was found. Logic in §5.11.
 - **Library**: shelves as a tab row. Deleting a shelf (Edit shelves) has no confirm; the toast's **Undo** brings it
   back with its name, place and series (`DELETE /api/library-bulk/shelf/:id`, `POST /api/library-bulk/shelf-restore`;
   the deleted shelf is kept in memory for 10 minutes and written back in one transaction), sorts (recently read, recently updated = when a check last found a chapter,
@@ -548,7 +558,8 @@ source's current latest. Separate from move offers (§5.7), which still search a
 - **Same parody / group / character rows** under Similar: from the description's Parodies/Groups/
   Characters lists, each name searched across your sources (`searchAll`). Primary names first, then the
   first parody and first group (characters only when picked as primary), at most three rows, same
-  content-rating rule as Similar, minus series already in the main grid.
+  content-rating rule as Similar, minus series already in the main grid. Similar and these rows leave out entries of the
+  series' own collection (§5.11).
   Content rating (Dan, Nov 24): an explicit series (MangaBaka erotica/pornographic, else 18+ source or
   mark) only suggests explicit series, and any other series never suggests explicit ones. A suggestion's
   rating comes from its MangaBaka record where known, else any listing on an 18+ source, marked or
@@ -843,6 +854,31 @@ the first fallback only gets the banner once the previous version has this code.
   shows "Move it to 18+?" with Mark as 18+ / Keep it here. Keep marks it not 18+, or when 18+ mode is
   locked remembers the answer on that device (localStorage `bakaAdultKept.<id>`).
 
+### 5.11 Doujin collections (Dan, Dec 26)
+
+Different works that belong together, unlike merges (one work on several listings); the two never mix, and progress stays per entry.
+
+- **Which series**: 18+ (source or mark), and doujin-like: a `[Circle (Artist)]` in the title, Artists/Groups in the description, a
+  doujin genre, or a single chapter. Everything here needs 18+ unlocked: `/api/collections/*` answers 403 while locked, and
+  `/api/manga/:id/collection` answers `null`. Dan chose 18+ doujins first; other series with a "2" are more often seasons.
+- **Finding** (`detect` in `routes/collections.ts`): searching a name directly is hit and miss (Dan), so it searches the sources for
+  the artist and circle (at most two names) and also for the work's own name on 18+ sources, keeps 18+ results, then
+  compares names. The circle search is shared with Similar's "Same group" row (`searchFor`, kept 10 minutes), so opening a doujin adds
+  about two searches, once a week.
+- **Comparing** (`relatedTo`): every name in a title ("A | B") is read as base + part: numbers, "Ch./Vol./Part 2", "#2", roman numerals,
+  Zenpen/Kouhen, 前編/後編, ranges and Soushuuhen/Compilation (compilations), After/Extra/Omake (extras). Entries that share a
+  base with this one, or with one that does, belong. A title that names other makers never joins. "Base: subtitle" joins only when
+  another entry is called just "Base". Numbers above 199 count as years or part of the name. No part = part 1.
+- **When**: the first time a doujin opens it's looked up behind the page (like Similar) and saved. After that the saved one shows at
+  once, and new parts are looked for in the background every 7 days, or after 6 hours when an 18+ source didn't answer.
+- **Order** (`slotsOf`): parts by number, extras, then compilations. Uploads of the same part share one spot ("2 copies"), opening the one
+  you started, else an uncensored one. A part counts as read when any copy, or a read compilation covering it, is read. Next never
+  goes to a compilation, and after one goes to the first part it doesn't cover.
+- **Edits always win**: once edited, later finds only add entries (slotted in by part), and one you took out isn't added back.
+  They appear without asking (decision, Dan Dec 26: a wrong one is harmless, unlike a merge). A listing is in one collection at a time.
+- Endpoints: `GET|POST /api/manga/:id/collection`, `GET|PUT /api/collections/:id`, `POST /api/collections/:id/reset`,
+  `GET /api/collections/:id/more`.
+
 ## 6. Testing and running
 
 - `cd server && npm ci && npx vitest run`: all server tests, plus web code that needs no browser
@@ -879,6 +915,8 @@ Keep this list current: add items when they come up, remove them when done or dr
 - Status filter (needs per-series lookups).
 
 **Not yet verified against live sources**
+- Doujin collections (Dec 26): tested on made-up titles, a fake engine and in Playwright. How well Dan's sources answer a search for
+  an artist's or circle's name isn't known; where they answer poorly, collections have gaps. Dragging not tried on an iPhone.
 - Continuous reading and auto-scroll (Dec 25): checked in Playwright, not on Dan's iPhone (whether swapping the address
   mid-flick interrupts the scroll, and memory over a long session).
 - Suggested merges and the compare sheet on Dan's real listings (page previews depend on the sources serving pages).
