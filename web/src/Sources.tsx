@@ -295,10 +295,6 @@ export function Sources({ adultOn }: { adultOn: boolean }) {
     );
   }
 
-  // Sources the engine reports that no extension row above claimed (rare).
-  const claimed = new Set(installed.flatMap((e) => sourcesFor(e, sourceRows).map((r) => r.id)));
-  const orphans = sourceRows.filter((r) => !claimed.has(r.id) && !r.hidden);
-
   return (
     <section>
       <GenreSupportPanel />
@@ -324,9 +320,6 @@ export function Sources({ adultOn }: { adultOn: boolean }) {
             </button>
           </div>
           {installed.length === 0 ? <p className="muted">None match.</p> : <ul className="extList">{installed.map(row)}</ul>}
-          {orphans.length > 0 && !filter.trim() && (
-            <p className="muted small">Also answering: {orphans.map((r) => r.name).join(", ")}.</p>
-          )}
           <div className="chapterHead">
             <h3>Available ({available.length})</h3>
             <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} aria-label="Filter available sources">

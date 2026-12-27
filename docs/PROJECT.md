@@ -311,6 +311,8 @@ Schema changes are made in the `Store` constructor with `CREATE TABLE IF NOT EXI
   and its PIN/Face ID dialog only (`AdultLock.tsx`); everything else, in the app and in this document,
   still says 18+. While it's off, the Sources page hides installed extensions whose sources are all 18+
   (an extension with any regular source stays); they come back when it's on.
+  The page no longer has an "Also answering" line of sources without a row of their own (removed Dec 27): it
+  named the hidden 18+ ones.
 - **18+ mode** is behind a 4–8 digit PIN (`AdultGate`). Unlock is per browser (HttpOnly cookie),
   survives restarts, locks after 2 h idle; phones start locked on a fresh app open. Locked: no 18+
   sources, no 18+ series anywhere, Discover (18+) hidden. 18+ titles never appear in push
